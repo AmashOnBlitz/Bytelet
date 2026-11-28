@@ -35,8 +35,8 @@ private:
 	void Fail(const Token& at, const std::string& msg);
 	void Synchronize();
 	void ExpectSemicolon(const std::string& msg);
-	void Recover(std::size_t startPos, int startDepth);
-
+	void Recover(std::size_t startPos, int startDepth, int startBlock);
+	void AddError(int line, int col, const std::string& msg);
 
 	ExpressionPointer Expression();
 	ExpressionPointer ParseBinary(std::size_t level);
@@ -64,7 +64,9 @@ private:
 	const std::vector<Token>& mTokens;
 	std::size_t mPos = 0;
 	int mDepth = 0;
+	int  mBlockDepth = 0;
 	std::vector<ParseError> mErrors;
+	bool mPanic = false;
 };
 
 #endif // !PARSER_H
