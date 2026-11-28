@@ -1,0 +1,21 @@
+fn add(a: int, b: int) -> int {
+    return a + b;
+}
+
+fn greet(name: string) -> void {
+    print("Hello");
+}
+
+fn add(a: float, b: float) -> float {
+    return a + b;
+}
+
+fn main() -> void {
+    var i = 0;
+    while (i < 10) {
+        i++;
+        if (i == 3) continue;
+        if (i == 7) break;
+    }
+    return;
+}

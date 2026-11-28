@@ -246,5 +246,66 @@ public:
 	}
 };
 
+class BreakStatement : public Statement {
+public:
+	BreakStatement(int l, int c) : Statement(l, c) {
+	}
+
+	OVERRIDE__TO_STRING__FUNCTION{
+		return "(break)";
+	}
+};
+
+class ContinueStatement : public Statement {
+public:
+	ContinueStatement(int l, int c) : Statement(l, c) {
+	}
+
+	OVERRIDE__TO_STRING__FUNCTION{
+		return "(continue)";
+	}
+};
+
+struct Parameter {
+	std::string name;
+	std::string typeName;
+};
+
+class FunctionStatement : public Statement {
+public:
+	std::string name;
+	std::vector<Parameter> params;
+	std::string returnType;
+	StatementPointer body;
+	FunctionStatement(std::string n, std::vector<Parameter> p, std::string r,
+					  StatementPointer b, int l, int c)
+		: Statement(l, c), name(std::move(n)), params(std::move(p)),
+		returnType(std::move(r)), body(std::move(b)) {
+	}
+
+	OVERRIDE__TO_STRING__FUNCTION{
+		std::string s = "(fn " + name + " (";
+		for (std::size_t i = 0; i < params.size(); i++) {
+			if (i > 0) s += " ";
+			s += params[i].name + ":" + params[i].typeName;
+		}
+		return s + ") -> " + returnType + " " + body->ToString() + ")";
+	}
+};
+
+class ReturnStatement : public Statement {
+public:
+	ExpressionPointer value;
+	ReturnStatement(ExpressionPointer v, int l, int c)
+		: Statement(l, c), value(std::move(v)) 
+	{
+
+	}
+	OVERRIDE__TO_STRING__FUNCTION{
+		std::string s = "(return";
+		if (value) s += " " + value->ToString();
+		return s + ")";
+	}
+};
 
 #endif // !AST_H

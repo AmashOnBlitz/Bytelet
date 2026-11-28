@@ -29,12 +29,14 @@ private:
 	bool MatchAny(const std::vector<TokenType>& types);
 	bool Check(TokenType type) const;
 	bool IsPlace(const Expression& e);
+	bool CheckAhead(std::size_t offset, TokenType type) const;
 	const Token& Expect(TokenType type, const std::string& msg);
 	[[noreturn]]
 	void Fail(const Token& at, const std::string& msg);
 	void Synchronize();
 	void ExpectSemicolon(const std::string& msg);
 	void Recover(std::size_t startPos, int startDepth);
+
 
 	ExpressionPointer Expression();
 	ExpressionPointer ParseBinary(std::size_t level);
@@ -50,6 +52,12 @@ private:
 	StatementPointer ParseIf();
 	StatementPointer ParseWhile();
 	StatementPointer Body();
+	StatementPointer ParseReturn();
+	StatementPointer ParseBreak();
+	StatementPointer ParseContinue();
+	StatementPointer ParseFunction();
+
+	std::string ParseType(bool allowVoid);
 
 private:
 	const std::vector<Token>& mTokens;
