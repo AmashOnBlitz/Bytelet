@@ -268,6 +268,18 @@ StatementPointer Parser::Statement()
 	else if (Check(TokenType::LBrace))
 		result = ParseBlock();
 
+	else if (Check(TokenType::KwFn))
+		Fail(Current(), "functions can only be declared at the top level");
+
+	else if (Check(TokenType::KwReturn))   
+		result = ParseReturn();
+
+	else if (Check(TokenType::KwBreak))    
+		result = ParseBreak();
+
+	else if (Check(TokenType::KwContinue)) 
+		result = ParseContinue();
+
 	else 
 		result = SimpleStatement();
 
@@ -398,6 +410,98 @@ StatementPointer Parser::Body()
 	return Statement();
 }
 
+StatementPointer Parser::ParseReturn()
+{
+	const Token kw = Advance();
+	ExpressionPointer value;
+
+	if (!Check(TokenType::Semicolon))
+		value = Expression();
+
+	ExpectSemicolon("expected ';' after return");
+	return std::make_unique<ReturnStatement>(
+		std::move(value),
+		kw.line,
+		kw.column
+	);
+}
+
+StatementPointer Parser::ParseBreak()
+{
+	const Token kw = Advance();
+	ExpectSemicolon("expected ';' after break");
+
+	return std::make_unique<BreakStatement>(
+		kw.line,
+		kw.column
+	);
+}
+
+StatementPointer Parser::ParseContinue()
+{
+	const Token kw = Advance();
+	ExpectSemicolon("expected ';' after continue");
+	return std::make_unique<ContinueStatement>(
+		kw.line,
+		kw.column
+	);
+}
+
+StatementPointer Parser::ParseFunction()
+{
+	const Token kw = Advance();
+	const Token name = Expect(TokenType::Identifier,"expected a function name");
+	Expect(TokenType::LParen, "expected '(' after function name");
+
+	std::vector<Parameter> params;
+	if (!Check(TokenType::RParen)) {
+		do {
+			const Token pname = Expect(TokenType::Identifier,"expected a parameter name");
+			Expect(TokenType::Colon, "expected ':' after parameter name");
+			std::string ptype = ParseType(false);
+			params.push_back({std::string(pname.lexeme), std::move(ptype)});
+		} while (MatchAny({ TokenType::Comma }));
+	}
+
+	Expect(TokenType::RParen, "expected ')' after parameters");
+	Expect(
+		TokenType::Arrow,
+		"function '" + std::string(name.lexeme) +
+		"' needs a return type: add '-> type'"
+	);
+
+	std::string returnType = ParseType(true);
+
+	if (!Check(TokenType::LBrace)) Fail(Current(), "expected '{' before function body");
+
+	StatementPointer body = ParseBlock();
+	return std::make_unique<FunctionStatement>(
+		std::string(name.lexeme),
+		std::move(params),
+		std::move(returnType),
+		std::move(body),
+		kw.line,
+		kw.column
+	);
+}
+
+std::string Parser::ParseType(bool allowVoid)
+{
+	if (MatchAny({
+		TokenType::KwInt,
+		TokenType::KwFloat,
+		TokenType::KwBool,
+		TokenType::KwString}
+		)) 
+	{
+		return std::string(Previous().lexeme);
+	}
+	if (allowVoid && MatchAny({ TokenType::KwVoid })) {
+		return "void";
+	}
+	Fail(Current(), "expected a type name");
+}
+
 
 std::vector<StatementPointer> Parser::ParseProgram() {
 	mErrors.clear();
@@ -408,7 +512,10 @@ std::vector<StatementPointer> Parser::ParseProgram() {
 		const std::size_t startPos = mPos;
 		const int startDepth = mDepth;
 		try {
-			program.push_back(Statement());
+			if (Check(TokenType::KwFn)) 
+				program.push_back(ParseFunction());
+			else
+				program.push_back(Statement());
 		}
 		catch (const ParseFailure&) {
 			Recover(startPos, startDepth);
@@ -458,4 +565,10 @@ void Parser::Recover(std::size_t startPos, int startDepth)
 	mDepth = startDepth;
 	if (mPos == startPos && !AtEnd()) Advance();
 	Synchronize();
+}
+
+bool Parser::CheckAhead(std::size_t offset, TokenType type) const
+{
+	if (mPos + offset >= mTokens.size()) return false;
+	return mTokens[mPos + offset].type == type;
 }
