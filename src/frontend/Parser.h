@@ -46,7 +46,7 @@ private:
 
 	StatementPointer Declaration();
 	StatementPointer Statement();
-	StatementPointer SimpleStatement();
+	StatementPointer SimpleStatement(bool expectSemi = true);
 
 	StatementPointer ParseBlock();
 	StatementPointer ParseIf();
@@ -56,6 +56,7 @@ private:
 	StatementPointer ParseBreak();
 	StatementPointer ParseContinue();
 	StatementPointer ParseFunction();
+	StatementPointer ParseFor();
 
 	std::string ParseType(bool allowVoid);
 

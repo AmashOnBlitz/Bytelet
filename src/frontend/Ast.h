@@ -308,4 +308,77 @@ public:
 	}
 };
 
+class ForRange : public Statement {
+public:
+	std::string name;
+	ExpressionPointer start;
+	ExpressionPointer end;
+	StatementPointer body;
+	ForRange(
+		std::string n,
+		ExpressionPointer s,
+		ExpressionPointer e,
+		StatementPointer b,
+		int l,
+		int c) :
+		Statement(l, c),
+		name(std::move(n)),
+		start(std::move(s)),
+		end(std::move(e)),
+		body(std::move(b)) {
+
+	}
+
+	OVERRIDE__TO_STRING__FUNCTION{
+	std::string s = "(for-range " + name
+		+ " " + start->ToString()
+		+ " " + end->ToString()
+		+ " " + body->ToString();
+	return s + ")";
+	}
+};
+
+class ForStatement : public Statement {
+public:
+	StatementPointer init;
+	ExpressionPointer condition;
+	StatementPointer step;
+	StatementPointer body;
+
+	ForStatement(
+		StatementPointer init,
+		ExpressionPointer condition,
+		StatementPointer step,
+		StatementPointer body,
+		int l, int c
+	)
+		: Statement(l, c),
+		init(std::move(init)),
+		condition(std::move(condition)),
+		step(std::move(step)),
+		body(std::move(body)) {
+	}
+
+	OVERRIDE__TO_STRING__FUNCTION{
+		return "(for " + init->ToString()
+			+ " " + condition->ToString()
+			+ " " + step->ToString()
+			+ " " + body->ToString() + ")";
+	}
+};
+
+class ArrayExpr : public Expression {
+public:
+	std::vector<ExpressionPointer> elements;
+	ArrayExpr(std::vector<ExpressionPointer> elems, int l, int c)
+		: Expression(l, c), elements(std::move(elems)) {
+
+	}
+	OVERRIDE__TO_STRING__FUNCTION{
+		std::string s = "(array";
+		for (const auto& e : elements) s += " " + e->ToString();
+		return s + ")";
+	}
+};
+
 #endif // !AST_H

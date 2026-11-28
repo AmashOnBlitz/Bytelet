@@ -198,6 +198,24 @@ ExpressionPointer Parser::Primary() {
 		Expect(TokenType::RParen, "expected ')' after expression");
 		return inner;
 	}
+	case TokenType::LBracket: {
+		Advance();
+		std::vector<ExpressionPointer> elements;
+		
+		if (!Check(TokenType::RBracket)) {
+			do {
+				elements.push_back(Expression());
+			} while (MatchAny({ TokenType::Comma }));
+		}
+
+		Expect(TokenType::RBracket, "expected ']' after array elements");
+
+		return std::make_unique<ArrayExpr>(
+			std::move(elements),
+			t.line,
+			t.column
+		);
+	}
 	default:
 		Fail(t, "expected an expression");
 	}
@@ -280,6 +298,9 @@ StatementPointer Parser::Statement()
 	else if (Check(TokenType::KwContinue)) 
 		result = ParseContinue();
 
+	else if (Check(TokenType::KwFor))
+		result = ParseFor();
+
 	else 
 		result = SimpleStatement();
 
@@ -287,7 +308,7 @@ StatementPointer Parser::Statement()
 	return result;
 }
 
-StatementPointer Parser::SimpleStatement()
+StatementPointer Parser::SimpleStatement(bool expectSemi)
 {
 	ExpressionPointer target = Expression();
 
@@ -304,7 +325,7 @@ StatementPointer Parser::SimpleStatement()
 		}
 
 		ExpressionPointer val = Expression();
-		ExpectSemicolon( "expected ';' after assignment");
+		if (expectSemi) ExpectSemicolon("expected ';' after expression");
 		return std::make_unique<AssignStatement>(
 			std::string(opr.lexeme),
 			std::move(target),
@@ -322,7 +343,7 @@ StatementPointer Parser::SimpleStatement()
 			Fail(opr, "invalid increment/decrement target");
 		}
 
-		ExpectSemicolon( "expected ';' after increment/decrement");
+		if (expectSemi) ExpectSemicolon("expected ';' after expression");
 		return std::make_unique<AssignStatement>(
 			std::string(opr.lexeme),
 			std::move(target),
@@ -333,7 +354,8 @@ StatementPointer Parser::SimpleStatement()
 	}
 	const int line = target->line;
 	const int column = target->column;
-	ExpectSemicolon( "expected ';' after expression");
+	if (expectSemi)
+		ExpectSemicolon("expected ';' after expression");
 
 	return std::make_unique<ExprStatement>(
 		std::move(target),
@@ -479,6 +501,56 @@ StatementPointer Parser::ParseFunction()
 		std::string(name.lexeme),
 		std::move(params),
 		std::move(returnType),
+		std::move(body),
+		kw.line,
+		kw.column
+	);
+}
+
+StatementPointer Parser::ParseFor()
+{
+	const Token kw = Advance();
+
+	Expect(TokenType::LParen, "expected '(' after 'for'");
+	
+	if (Check(TokenType::KwVar) && CheckAhead(2, TokenType::KwIn)) {
+		Advance();
+		const Token name = Expect(TokenType::Identifier, "expected a loop variable name");
+
+		Expect(TokenType::KwIn, "expected 'in' after loop variable");
+		ExpressionPointer start = Expression();
+		Expect(TokenType::DotDot, "expected '..' in range loop");
+		ExpressionPointer end = Expression();
+		Expect(TokenType::RParen, "expected ')' after range");
+
+		StatementPointer body = Body();
+		return std::make_unique<ForRange>(
+			std::string(name.lexeme),
+			std::move(start),
+			std::move(end),
+			std::move(body),
+			kw.line,
+			kw.column
+		);
+	}
+
+	StatementPointer init;
+	if (Check(TokenType::KwVar) || Check(TokenType::KwLet))
+		init = Declaration();
+	else
+		init = SimpleStatement();
+
+	ExpressionPointer condition = Expression();
+	ExpectSemicolon("expected ';' after loop condition");
+	StatementPointer step = SimpleStatement(false);
+	Expect(TokenType::RParen, "expected ')' after for clauses");
+
+	StatementPointer body = Body();
+
+	return std::make_unique<ForStatement>(
+		std::move(init),
+		std::move(condition),
+		std::move(step),
 		std::move(body),
 		kw.line,
 		kw.column
