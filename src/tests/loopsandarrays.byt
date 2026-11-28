@@ -5,3 +5,10 @@ for (i = 0; i < 3; i += 1) print(i);
 var nums = [10, 20, 30];
 var grid = [[1, 2], [3]];
 var empty = [];
+for i in 0..3 { }
+for (var i in 0 3) { }
+for (var i = 0; i < 3) { }
+for (var i = 0; i < 3; i++ { }
+for (var i = 0, i < 3; i++) { }
+var a = [1, 2,];
+var a = [1, 2;

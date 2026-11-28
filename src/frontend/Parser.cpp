@@ -84,7 +84,7 @@ const Token& Parser::Expect(TokenType type, const std::string& msg) {
 }
 
 void Parser::Fail(const Token& at, const std::string& msg) {
-	mErrors.push_back({ at.line, at.column, msg });
+	AddError(at.line, at.column, msg);
 	throw ParseFailure{};
 }
 
@@ -367,25 +367,24 @@ StatementPointer Parser::SimpleStatement(bool expectSemi)
 StatementPointer Parser::ParseBlock()
 {
 	const Token openBrace = Advance();
+	mBlockDepth++;
 	std::vector<StatementPointer> statements;
 
 	while (!Check(TokenType::RBrace) && !AtEnd()) {
 		const std::size_t startPos = mPos;
 		const int startDepth = mDepth;
+		const int startBlock = mBlockDepth;
 		try {
 			statements.push_back(Statement());
 		}
 		catch (const ParseFailure&) {
-			Recover(startPos, startDepth);
+			Recover(startPos, startDepth, startBlock);
 		}
 	}
 	Expect(TokenType::RBrace, "expected '}' to close block");
+	mBlockDepth--;
 	return std::make_unique<BlockStatement>(
-		std::move(statements),
-		openBrace.line,
-		openBrace.
-		column
-	);
+		std::move(statements), openBrace.line, openBrace.column);
 }
 
 StatementPointer Parser::ParseIf()
@@ -579,10 +578,12 @@ std::vector<StatementPointer> Parser::ParseProgram() {
 	mErrors.clear();
 	mPos = 0;
 	mDepth = 0;
+	mBlockDepth = 0;
 	std::vector<StatementPointer> program;
 	while (!AtEnd()) {
 		const std::size_t startPos = mPos;
 		const int startDepth = mDepth;
+		const int startBlock = mBlockDepth;
 		try {
 			if (Check(TokenType::KwFn)) 
 				program.push_back(ParseFunction());
@@ -590,7 +591,7 @@ std::vector<StatementPointer> Parser::ParseProgram() {
 				program.push_back(Statement());
 		}
 		catch (const ParseFailure&) {
-			Recover(startPos, startDepth);
+			Recover(startPos, startDepth, startBlock);
 		}
 	}
 	return program;
@@ -615,11 +616,11 @@ void Parser::Synchronize()
 			Check(TokenType::KwFn) ||
 			Check(TokenType::KwReturn) ||
 			Check(TokenType::KwBreak) ||
-			Check(TokenType::KwContinue) ||
-			Check(TokenType::RBrace)) 
+			Check(TokenType::KwContinue)) 
 		{
 			return;
 		}
+		if (Check(TokenType::RBrace) && mBlockDepth > 0) return;
 		Advance();
 	}
 }
@@ -628,15 +629,24 @@ void Parser::ExpectSemicolon(const std::string& msg)
 {
 	if (Check(TokenType::Semicolon)) { Advance(); return; }
 	const Token& last = Previous();
-	mErrors.push_back({ last.line, last.column + static_cast<int>(last.lexeme.size()), msg });
+	AddError(last.line, last.column + static_cast<int>(last.lexeme.size()), msg);
 	throw ParseFailure{};
 }
 
-void Parser::Recover(std::size_t startPos, int startDepth)
+void Parser::Recover(std::size_t startPos, int startDepth, int startBlock)
 {
 	mDepth = startDepth;
+	mBlockDepth = startBlock;
 	if (mPos == startPos && !AtEnd()) Advance();
 	Synchronize();
+	mPanic = false;
+}
+
+void Parser::AddError(int line, int col, const std::string& msg)
+{
+	if (mPanic) return;
+	mErrors.push_back({ line, col, msg });
+	mPanic = true;
 }
 
 bool Parser::CheckAhead(std::size_t offset, TokenType type) const
