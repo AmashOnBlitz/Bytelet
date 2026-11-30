@@ -76,14 +76,17 @@ int ParseProgram(const std::string& path) {
 	Parser parser(tokens);
 	auto program = parser.ParseProgram();
 
+	if (!parser.Errors().empty()) {
+		for (const auto& err : parser.Errors()) {
+			std::cerr << path << ":" << err.line << ":" << err.column
+				<< ": error: " << err.msg << "\n";
+		}
+		return EXITDATAERR;
+	}
 	for (const auto& statement : program) {
 		std::cout << statement->ToString() << "\n";
 	}
-	for (const auto& err : parser.Errors()) {
-		std::cerr << path << ":" << err.line << ":" << err.column
-			<< ": error: " << err.msg << "\n";
-	}
-	return parser.Errors().empty() ? EXITOK : EXITDATAERR;
+	return EXITOK;
 }
 
 [[nodiscard]]
