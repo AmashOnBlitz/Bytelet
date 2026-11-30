@@ -8,7 +8,7 @@
 
 #define OVERRIDE__TO_STRING__FUNCTION std::string ToString() const override
 
-std::string Unescape(std::string_view raw)
+inline std::string Unescape(std::string_view raw)
 {
 	std::string out;
 	for (std::size_t i = 0; i < raw.size(); i++) {
@@ -307,11 +307,10 @@ public:
 		std::string r,
 		StatementPointer b,
 		bool native,
-		bool pvt,
 		int l,
 		int c)
 		: Statement(l, c), name(std::move(n)), params(std::move(p)),
-		returnType(std::move(r)), body(std::move(b)), isNative(native), isPrivate(pvt) {
+		returnType(std::move(r)), body(std::move(b)), isNative(native) {
 
 	}
 

@@ -1,0 +1,12 @@
+p.name = "Amash";
+p.score += 1;
+print(p.name);
+a.b.c = 5;
+list[0].x++;
+v.heal(10);
+var y = -x as float;
+var z = a + b as float * 2;
+var s = 3.9 as int;
+var g = input<int>("Age: ");
+var h = input<float[]>();
+var c = a < b;
