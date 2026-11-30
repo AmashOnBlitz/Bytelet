@@ -728,8 +728,10 @@ std::vector<StatementPointer> Parser::ParseProgram() {
 				program.push_back(ParseTypeDecl());
 			else if (Check(TokenType::KwImport))
 				program.push_back(ParseImport());
+			else if (Check(TokenType::KwLet) || Check(TokenType::KwVar))
+				program.push_back(Declaration());
 			else
-				program.push_back(Statement());
+				Fail(Current(), "statements must be inside a function");
 		}
 		catch (const ParseFailure&) {
 			Recover(startPos, startDepth, startBlock);
