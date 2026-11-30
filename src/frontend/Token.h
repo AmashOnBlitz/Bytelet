@@ -77,6 +77,13 @@ enum class TokenType {
 	KwAnd,
 	KwOr,
 	KwNot,
+	KwNative,
+	KwAs,
+	KwStruct,
+	KwClass,
+	KwSelf,
+	KwOperator,
+	KwPrivate,
 
 	StringStart,
 	StringMiddle,
@@ -168,6 +175,13 @@ inline const char* TokenTypeName(TokenType type) {
 	case TokenType::KwAnd:           return "KwAnd";
 	case TokenType::KwOr:            return "KwOr";
 	case TokenType::KwNot:           return "KwNot";
+	case TokenType::KwNative:        return "KwNative";
+	case TokenType::KwAs:            return "KwAs";
+	case TokenType::KwStruct:        return "KwStruct";
+	case TokenType::KwClass:         return "KwClass";
+	case TokenType::KwSelf:          return "KwSelf";
+	case TokenType::KwOperator:      return "KwOperator";
+	case TokenType::KwPrivate:       return "KwPrivate";
 
 	case TokenType::StringStart:   return "StringStart";
 	case TokenType::StringMiddle:  return "StringMiddle";

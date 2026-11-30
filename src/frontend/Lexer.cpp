@@ -37,6 +37,13 @@ static const std::unordered_map<std::string_view, TokenType> KEYWORDS = {
 	{ "and",      TokenType::KwAnd },    
 	{ "or",		  TokenType::KwOr },
 	{ "not",      TokenType::KwNot },
+	{ "native",   TokenType::KwNative },
+	{ "as",       TokenType::KwAs },
+	{ "struct",   TokenType::KwStruct },
+	{ "class",    TokenType::KwClass },
+	{ "self",     TokenType::KwSelf },
+	{ "operator", TokenType::KwOperator },
+	{ "private",  TokenType::KwPrivate },
 };
 
 Lexer::Lexer(std::string_view corpus) :
