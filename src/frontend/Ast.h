@@ -277,19 +277,28 @@ public:
 	std::vector<Parameter> params;
 	std::string returnType;
 	StatementPointer body;
-	FunctionStatement(std::string n, std::vector<Parameter> p, std::string r,
-					  StatementPointer b, int l, int c)
+	bool isNative;
+	FunctionStatement(
+		std::string n,
+		std::vector<Parameter> p,
+		std::string r,
+		StatementPointer b,
+		bool native,
+		int l,
+		int c)
 		: Statement(l, c), name(std::move(n)), params(std::move(p)),
-		returnType(std::move(r)), body(std::move(b)) {
+		returnType(std::move(r)), body(std::move(b)), isNative(native) {
 	}
 
 	OVERRIDE__TO_STRING__FUNCTION{
-		std::string s = "(fn " + name + " (";
+		std::string s = std::string(isNative ? "(native-fn " : "(fn ") + name + " (";
 		for (std::size_t i = 0; i < params.size(); i++) {
 			if (i > 0) s += " ";
 			s += params[i].name + ":" + params[i].typeName;
 		}
-		return s + ") -> " + returnType + " " + body->ToString() + ")";
+		s += ") -> " + returnType;
+		if (body) s += " " + body->ToString();
+		return s + ")";
 	}
 };
 
