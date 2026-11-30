@@ -1,5 +1,9 @@
-var nums: int[] = [1, 2, 3];
+var nums:Int[] = [1, 2, 3];
+
 var grid: int[][] = [[1], [2]];
 var empty: string[] = [];
 fn sum(a: int[]) -> int { return 0; }
-fn names() -> string[] { return []; }
+
+fn names() -> string[] { 
+	return []; 
+}

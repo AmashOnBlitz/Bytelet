@@ -7,10 +7,17 @@ namespace {
 	const std::vector<std::vector<TokenType>> LEVELS = {
 	{ TokenType::KwOr },
 	{ TokenType::KwAnd },
-	{ TokenType::EqualEqual, TokenType::BangEqual },
-	{ TokenType::Less, TokenType::LessEqual, TokenType::Greater, TokenType::GreaterEqual },
-	{ TokenType::Plus, TokenType::Minus },
-	{ TokenType::Star, TokenType::Slash, TokenType::Percent },
+	{ TokenType::EqualEqual, 
+	TokenType::BangEqual },
+	{ TokenType::Less,
+	TokenType::LessEqual,
+	TokenType::Greater,
+	TokenType::GreaterEqual},
+	{ TokenType::Plus,
+	TokenType::Minus },
+	{ TokenType::Star,
+	TokenType::Slash,
+	TokenType::Percent },
 	};
 }
 
@@ -94,7 +101,7 @@ ExpressionPointer Parser::Expression()
 }
 
 ExpressionPointer Parser::ParseBinary(std::size_t level) {
-	if (level == LEVELS.size()) return Unary();
+	if (level == LEVELS.size()) return Cast();
 
 	ExpressionPointer left = ParseBinary(level + 1);
 	while (MatchAny(LEVELS[level])) {
@@ -123,6 +130,7 @@ ExpressionPointer Parser::Unary() {
 	return result;
 }
 
+/* again for ref - removed 30-11-2026
 ExpressionPointer Parser::Postfix() {
 	ExpressionPointer expr = Primary();
 
@@ -144,6 +152,54 @@ ExpressionPointer Parser::Postfix() {
 			Expect(TokenType::RBracket, "expected ']' after index");
 			int line = expr->line, col = expr->column;
 			expr = std::make_unique<IndexExpr>(std::move(expr), std::move(index), line, col);
+		}
+		else {
+			break;
+		}
+	}
+	return expr;
+}
+*/
+
+ExpressionPointer Parser::Postfix() {
+	ExpressionPointer expr = Primary();
+
+	while (true)
+	{
+		std::vector<std::string> typeArgs;
+		if (Check(TokenType::Less) && dynamic_cast<IdentExpr*>(expr.get()) && IsGenericCallAhead()) {
+			Advance();
+			typeArgs.push_back(ParseType(false));
+			Expect(TokenType::Greater, "expected '>' after type argument");
+		}
+
+		if (MatchAny({ TokenType::LParen })) {
+			std::vector<ExpressionPointer> args;
+			if (!Check(TokenType::RParen)) {
+				do {
+					args.push_back(Expression());
+				} while (MatchAny({ TokenType::Comma }));
+			}
+			Expect(TokenType::RParen, "expected ')' after arguments");
+			int line = expr->line, col = expr->column;
+			expr = std::make_unique<CallExpr>(
+				std::move(expr),
+				std::move(args),
+				std::move(typeArgs),
+				line,
+				col
+			);
+		}
+		else if (MatchAny({ TokenType::LBracket })) {
+			ExpressionPointer index = Expression();
+			Expect(TokenType::RBracket, "expected ']' after index");
+			int line = expr->line, col = expr->column;
+			expr = std::make_unique<IndexExpr>(std::move(expr), std::move(index), line, col);
+		}
+		else if (MatchAny({ TokenType::Dot })) {
+			const Token member = Expect(TokenType::Identifier, "expected a member name after '.'");
+			int line = expr->line, col = expr->column;
+			expr = std::make_unique<MemberExpr>(std::move(expr), std::string(member.lexeme), line, col);
 		}
 		else {
 			break;
@@ -182,11 +238,14 @@ ExpressionPointer Parser::Primary() {
 		return std::make_unique<BoolExpr>(false, t.line, t.column);
 	case TokenType::StringLiteral: {
 		Advance();
-		std::string inner(t.lexeme.substr(1, t.lexeme.size() - 2));
+		std::string inner = Unescape(t.lexeme.substr(1, t.lexeme.size() - 2));
 		return std::make_unique<StringExpr>(std::move(inner), t.line, t.column);
 	}
 	case TokenType::StringStart:
-		Fail(t, "string interpolation is not supported by the parser yet");
+		return ParseInterpolated();
+	case TokenType::KwSelf:
+		Advance();
+		return std::make_unique<IdentExpr>("self", t.line, t.column);
 	case TokenType::Identifier:
 		Advance();
 		return std::make_unique<IdentExpr>(std::string(t.lexeme), t.line, t.column);
@@ -465,7 +524,16 @@ StatementPointer Parser::ParseFunction()
 	}
 
 	const Token kw = Advance();
-	const Token name = Expect(TokenType::Identifier, "expected a function name");
+	Token name;
+	std::string fnName;
+	if (Check(TokenType::KwOperator)) {
+		name = Advance();
+		fnName = ParseOperatorName();
+	}
+	else {
+		name = Expect(TokenType::Identifier, "expected a function name");
+		fnName = std::string(name.lexeme);
+	}
 	Expect(TokenType::LParen, "expected '(' after function name");
 
 	std::vector<Parameter> params;
@@ -556,6 +624,56 @@ StatementPointer Parser::ParseFor()
 	);
 }
 
+ExpressionPointer Parser::Cast()
+{
+	ExpressionPointer expr = Unary();
+	while (MatchAny({ TokenType::KwAs })) {
+		const Token op = Previous();
+		std::string typeName = ParseType(false);
+		expr = std::make_unique<CastExpr>(std::move(expr), std::move(typeName), op.line, op.column);
+	}
+	return expr;
+}
+
+ExpressionPointer Parser::ParseInterpolated()
+{
+	const Token start = Advance();
+	std::vector<std::string> parts;
+	std::vector<ExpressionPointer> exprs;
+	parts.push_back(Unescape(start.lexeme.substr(1, start.lexeme.size() - 3)));
+
+	while (true) {
+		exprs.push_back(Expression());
+		if (Check(TokenType::StringMiddle)) {
+			const Token mid = Advance();
+			parts.push_back(Unescape(mid.lexeme.substr(1, mid.lexeme.size() - 3)));
+		}
+		else if (Check(TokenType::StringEnd)) {
+			const Token end = Advance();
+			parts.push_back(Unescape(end.lexeme.substr(1, end.lexeme.size() - 2)));
+			break;
+		}
+		else {
+			Fail(Current(), "expected '}' to close interpolation");
+		}
+	}
+	return std::make_unique<InterpolatedExpr>(std::move(parts), std::move(exprs), start.line, start.column);
+}
+
+std::string Parser::ParseOperatorName()
+{
+	if (MatchAny({ TokenType::Plus, TokenType::Minus, TokenType::Star, TokenType::Slash,
+				   TokenType::Percent, TokenType::EqualEqual, TokenType::Less,
+				   TokenType::LessEqual, TokenType::Greater, TokenType::GreaterEqual })) {
+		return "operator" + std::string(Previous().lexeme);
+	}
+	if (MatchAny({ TokenType::LBracket })) {
+		Expect(TokenType::RBracket, "expected ']' in 'operator[]'");
+		return "operator[]";
+	}
+	Fail(Current(), "this operator cannot be overloaded");
+}
+
 std::string Parser::ParseType(bool allowVoid)
 {
 	std::string base;
@@ -567,6 +685,9 @@ std::string Parser::ParseType(bool allowVoid)
 		) 
 	{
 		base = std::string(Previous().lexeme);
+	}
+	else if (Check(TokenType::Identifier)) {
+		base = std::string(Advance().lexeme);
 	}
 	else if (allowVoid && MatchAny({ TokenType::KwVoid })) {
 		return "void";
@@ -663,4 +784,20 @@ bool Parser::CheckAhead(std::size_t offset, TokenType type) const
 {
 	if (mPos + offset >= mTokens.size()) return false;
 	return mTokens[mPos + offset].type == type;
+}
+
+bool Parser::IsGenericCallAhead() const
+{
+	std::size_t i = 1;
+	if (!(
+		CheckAhead(i, TokenType::KwInt) || 
+		CheckAhead(i, TokenType::KwFloat) ||
+		CheckAhead(i, TokenType::KwBool) ||
+		CheckAhead(i, TokenType::KwString) ||
+		CheckAhead(i, TokenType::Identifier))) 
+		return false;
+	i++;
+	while (CheckAhead(i, TokenType::LBracket) && CheckAhead(i + 1, TokenType::RBracket))
+		i += 2;
+	return CheckAhead(i, TokenType::Greater) && CheckAhead(i + 1, TokenType::LParen);
 }

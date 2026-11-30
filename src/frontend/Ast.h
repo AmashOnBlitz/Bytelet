@@ -8,6 +8,27 @@
 
 #define OVERRIDE__TO_STRING__FUNCTION std::string ToString() const override
 
+std::string Unescape(std::string_view raw)
+{
+	std::string out;
+	for (std::size_t i = 0; i < raw.size(); i++) {
+		if (raw[i] == '\\' && i + 1 < raw.size()) {
+			char e = raw[++i];
+			switch (e) {
+			case 'n': out += '\n'; break;
+			case 't': out += '\t'; break;
+			case 'r': out += '\r'; break;
+			case '0': out += '\0'; break;
+			default:  out += e;    break;
+			}
+		}
+		else {
+			out += raw[i];
+		}
+	}
+	return out;
+}
+
 class Expression {
 public:
 	int line;
@@ -100,19 +121,20 @@ public:
 	}
 };
 
-class CallExpr : public Expression {
-public:
-	ExpressionPointer callee;
-	std::vector<ExpressionPointer> args;
-	CallExpr(ExpressionPointer c, std::vector<ExpressionPointer> a, int l, int col)
-		: Expression(l, col), callee(std::move(c)), args(std::move(a)) {
-	}
-	OVERRIDE__TO_STRING__FUNCTION{
-		std::string s = "(call " + callee->ToString();
-		for (const auto& a : args) s += " " + a->ToString();
-		return s + ")";
-	}
-};
+//
+//class CallExpr : public Expression {
+//public:
+//	ExpressionPointer callee;
+//	std::vector<ExpressionPointer> args;
+//	CallExpr(ExpressionPointer c, std::vector<ExpressionPointer> a, int l, int col)
+//		: Expression(l, col), callee(std::move(c)), args(std::move(a)) {
+//	}
+//	OVERRIDE__TO_STRING__FUNCTION{
+//		std::string s = "(call " + callee->ToString();
+//		for (const auto& a : args) s += " " + a->ToString();
+//		return s + ")";
+//	}
+//};
 
 class IndexExpr : public Expression {
 public:
@@ -278,20 +300,24 @@ public:
 	std::string returnType;
 	StatementPointer body;
 	bool isNative;
+	bool isPrivate = false;
 	FunctionStatement(
 		std::string n,
 		std::vector<Parameter> p,
 		std::string r,
 		StatementPointer b,
 		bool native,
+		bool pvt,
 		int l,
 		int c)
 		: Statement(l, c), name(std::move(n)), params(std::move(p)),
-		returnType(std::move(r)), body(std::move(b)), isNative(native) {
+		returnType(std::move(r)), body(std::move(b)), isNative(native), isPrivate(pvt) {
+
 	}
 
-	OVERRIDE__TO_STRING__FUNCTION{
-		std::string s = std::string(isNative ? "(native-fn " : "(fn ") + name + " (";
+	OVERRIDE__TO_STRING__FUNCTION{ 
+		std::string s = std::string("(") + (isPrivate ? "private " : "") +
+				(isNative ? "native-fn " : "fn ") + name + " (";
 		for (std::size_t i = 0; i < params.size(); i++) {
 			if (i > 0) s += " ";
 			s += params[i].name + ":" + params[i].typeName;
@@ -386,6 +412,142 @@ public:
 	OVERRIDE__TO_STRING__FUNCTION{
 		std::string s = "(array";
 		for (const auto& e : elements) s += " " + e->ToString();
+		return s + ")";
+	}
+};
+
+class CallExpr : public Expression {
+public:
+	ExpressionPointer callee;
+	std::vector<ExpressionPointer> args;
+	std::vector<std::string> typeArgs;
+	bool isPrivate = false;
+	CallExpr(ExpressionPointer c, std::vector<ExpressionPointer> a,
+			 std::vector<std::string> ta, int l, int col)
+		: Expression(l, col), callee(std::move(c)), args(std::move(a)), typeArgs(std::move(ta)) {
+	}
+	OVERRIDE__TO_STRING__FUNCTION{
+		std::string s = "(call " + callee->ToString();
+		if (!typeArgs.empty()) {
+			s += "<";
+			for (std::size_t i = 0; i < typeArgs.size(); i++)
+				s += (i ? "," : "") + typeArgs[i];
+			s += ">";
+		}
+		for (const auto& a : args) 
+			s += " " + a->ToString();
+		return s + ")";
+	}
+};
+
+class MemberExpr : public Expression {
+public:
+	ExpressionPointer object;
+	std::string name;
+	MemberExpr(
+		ExpressionPointer o,
+		std::string n,
+		int l,
+		int c
+	)
+		: Expression(l, c),
+		object(std::move(o)),
+		name(std::move(n))
+	{
+
+	}
+	OVERRIDE__TO_STRING__FUNCTION{
+		return "(member " + object->ToString() + " " + name + ")";
+	}
+};
+
+class CastExpr : public Expression {
+public:
+	ExpressionPointer expr;
+	std::string typeName;
+	CastExpr(ExpressionPointer e,
+			 std::string t,
+			 int l,
+			 int c
+	)
+		: Expression(l, c),
+		expr(std::move(e)),
+		typeName(std::move(t)) {
+
+	}
+	OVERRIDE__TO_STRING__FUNCTION{
+		return "(as " + expr->ToString() + " " + typeName + ")";
+	}
+};
+
+class InterpolatedExpr : public Expression {
+public:
+	std::vector<std::string> parts;
+	std::vector<ExpressionPointer> exprs;
+	InterpolatedExpr(
+		std::vector<std::string> p,
+		std::vector<ExpressionPointer> e,
+		int l,
+		int c)
+		: Expression(l, c), parts(std::move(p)), exprs(std::move(e)) {
+	}
+	OVERRIDE__TO_STRING__FUNCTION{
+		std::string s = "(interp";
+		for (std::size_t i = 0; i < parts.size(); i++) {
+			if (!parts[i].empty()) s += " \"" + parts[i] + "\"";
+			if (i < exprs.size()) s += " " + exprs[i]->ToString();
+		}
+		return s + ")";
+	}
+};
+
+class ImportStatement : public Statement {
+public:
+	std::string path;
+	ImportStatement(std::string p, int l, int c) : Statement(l, c), path(std::move(p)) {}
+	OVERRIDE__TO_STRING__FUNCTION{
+		return "(import \"" + path + "\")";
+	}
+};
+
+struct Field {
+	bool isMutable;
+	bool isPrivate;
+	std::string name;
+	std::string typeName;
+	ExpressionPointer init;                    // may be null
+};
+
+class TypeDeclStatement : public Statement {
+public:
+	bool isClass;
+	std::string name;
+	std::vector<Field> fields;
+	std::vector<StatementPointer> methods;
+	TypeDeclStatement(
+		bool c,
+		std::string n,
+		std::vector<Field> f,
+		std::vector<StatementPointer> m,
+		int l,
+		int col)
+		: Statement(l, col),
+		isClass(c),
+		name(std::move(n)),
+		fields(std::move(f)),
+		methods(std::move(m))
+	{
+
+	}
+	OVERRIDE__TO_STRING__FUNCTION{
+		std::string s = std::string(isClass ? "(class " : "(struct ") + name;
+		for (const auto& f : fields) {
+			s += std::string(" (field ") + (f.isPrivate ? "private " : "") +
+				 (f.isMutable ? "var " : "let ") + f.name + ":" + f.typeName;
+			if (f.init) s += " " + f.init->ToString();
+			s += ")";
+		}
+		for (const auto& m : methods) s += " " + m->ToString();
 		return s + ")";
 	}
 };
