@@ -1,12 +1,5 @@
-"plain"
-"${a}${b}"
-"Call: ${f("x")} done"
-"Braces: ${ {1} } ok"
-"Nested: ${ "in ${deep}" }"
-"Escaped: \${ not code }"
-{ }
-"Bad: ${ never closed
-
-12abc
-123hello
-45.6xyz
+print("Hello, ${name}!");
+print("Sum: ${1 + 2}");
+print("${a}${b}");
+print("Call: ${f("x")} done");
+var t = "a\\b \"q\" \${ok}";

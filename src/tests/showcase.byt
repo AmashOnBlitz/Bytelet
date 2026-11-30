@@ -1,0 +1,127 @@
+
+import "math";
+
+/* Native functions: signature only, body is C++ (std modules) */
+native fn print(value: int) -> void;
+native fn print(value: string) -> void;
+native fn input(prompt: string) -> string;
+
+struct Vec {
+    var x: float;
+    var y: float = 0.5;
+}
+
+class Player {
+    var name: string;
+    var score: int = 0;
+    let id: int = 1;
+    private var secret: int = 7;
+
+    fn init(name: string) -> void {
+        self.name = name;
+    }
+
+    fn heal(amount: int) -> void {
+        self.score += amount;
+    }
+
+    private fn hidden() -> int {
+        return self.secret;
+    }
+}
+
+fn add(a: int, b: int) -> int {
+    return a + b;
+}
+
+fn add(a: float, b: float) -> float {
+    return a + b;
+}
+
+fn sum(values: int[]) -> int {
+    var total = 0;
+    for (var i in 0..10) {
+        total += values[i];
+    }
+    return total;
+}
+
+fn names() -> string[] {
+    return [];
+}
+
+fn operator+(a: Vec, b: Vec) -> Vec {
+    return Vec(a.x + b.x, a.y + b.y);
+}
+
+fn operator==(a: Vec, b: Vec) -> bool {
+    return a.x == b.x and a.y == b.y;
+}
+
+fn operator[](v: Vec, i: int) -> float {
+    return v.x;
+}
+
+let name = "Amash";
+var age: int = 16;
+var score: int;
+var ratio = 3.9 as int;
+var wide = age as float;
+var answer = input<int>("Age: ");
+var tags: string[] = ["a", "b"];
+var grid: int[][] = [[1, 2], [3]];
+
+var total = 10 + 5 * 2;
+var check = not (age > 5) or age == 3 and true;
+var mixed = -age as float * 2.0;
+
+print("Hello, ${name}!");
+print("Next year: ${age + 1}");
+print("Call: ${add(1, 2)} and ${Player("Bob").name}");
+var path = "tab\there, quote \" and \${not code}";
+
+age += 1;
+age++;
+age--;
+age = 20;
+tags[0] = "z";
+var p = Player("Amash");
+p.score += 5;
+p.heal(10);
+list[0].x++;
+
+if (age >= 18) print("Adult"); else print("Child");
+
+if (age >= 18) {
+    print("Adult");
+} else if (age >= 13) {
+    print("Teenager");
+} else {
+    print("Child");
+}
+
+while (age < 30) age++;
+
+for (var i = 0; i < 10; i++) {
+    if (i == 3) continue;
+    if (i == 7) break;
+    print(i);
+}
+
+for (var i in 1..5) print(i);
+
+fn main() -> void {
+    var counter = 0;
+    while (counter < 3) {
+        counter++;
+    }
+    return;
+}
+
+fn add(a: int, b: int) -> int {
+    return a + b;
+}
+
+fn greet(name: string) -> void {
+    print("Hello, ${name}!");
+}

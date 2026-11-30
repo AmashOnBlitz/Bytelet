@@ -347,6 +347,12 @@ StatementPointer Parser::Statement()
 	else if (Check(TokenType::KwFor))
 		result = ParseFor();
 
+	else if (Check(TokenType::KwStruct) || Check(TokenType::KwClass))
+		Fail(Current(), "structs and classes can only be declared at the top level");
+
+	else if (Check(TokenType::KwImport))
+		Fail(Current(), "imports can only appear at the top level");
+
 	else 
 		result = SimpleStatement();
 
@@ -549,7 +555,7 @@ StatementPointer Parser::ParseFunction()
 	Expect(TokenType::RParen, "expected ')' after parameters");
 	Expect(
 		TokenType::Arrow,
-		"function '" + std::string(name.lexeme) 
+		"function '" + fnName
 		+ "' needs a return type: add '-> type'");
 
 	std::string returnType = ParseType(true);
@@ -564,7 +570,7 @@ StatementPointer Parser::ParseFunction()
 	}
 
 	return std::make_unique<FunctionStatement>(
-		std::string(name.lexeme),
+		fnName,
 		std::move(params),
 		std::move(returnType),
 		std::move(body),
@@ -718,6 +724,10 @@ std::vector<StatementPointer> Parser::ParseProgram() {
 		try {
 			if (Check(TokenType::KwFn) || Check(TokenType::KwNative))
 				program.push_back(ParseFunction());
+			else if (Check(TokenType::KwStruct) || Check(TokenType::KwClass))
+				program.push_back(ParseTypeDecl());
+			else if (Check(TokenType::KwImport))
+				program.push_back(ParseImport());
 			else
 				program.push_back(Statement());
 		}
@@ -730,7 +740,8 @@ std::vector<StatementPointer> Parser::ParseProgram() {
 
 bool Parser::IsPlace(const ::Expression& e) {
 	return dynamic_cast<const IdentExpr*>(&e) != nullptr ||
-		dynamic_cast<const IndexExpr*>(&e) != nullptr;
+		dynamic_cast<const IndexExpr*>(&e) != nullptr ||
+		dynamic_cast<const MemberExpr*>(&e) != nullptr;
 }
 
 void Parser::Synchronize()
@@ -747,6 +758,11 @@ void Parser::Synchronize()
 			Check(TokenType::KwFn) ||
 			Check(TokenType::KwReturn) ||
 			Check(TokenType::KwBreak) ||
+			Check(TokenType::KwNative) ||
+			Check(TokenType::KwStruct) ||
+			Check(TokenType::KwClass) ||
+			Check(TokenType::KwImport) ||
+			Check(TokenType::KwPrivate) ||
 			Check(TokenType::KwContinue)) 
 		{
 			return;
@@ -800,4 +816,79 @@ bool Parser::IsGenericCallAhead() const
 	while (CheckAhead(i, TokenType::LBracket) && CheckAhead(i + 1, TokenType::RBracket))
 		i += 2;
 	return CheckAhead(i, TokenType::Greater) && CheckAhead(i + 1, TokenType::LParen);
+}
+
+StatementPointer Parser::ParseTypeDecl()
+{
+	const Token kw = Advance();                                   // struct | class
+	const bool isClass = (kw.type == TokenType::KwClass);
+	const Token name = Expect(TokenType::Identifier, "expected a type name");
+	Expect(TokenType::LBrace, "expected '{' after type name");
+	mBlockDepth++;
+
+	std::vector<Field> fields;
+	std::vector<StatementPointer> methods;
+
+	while (!Check(TokenType::RBrace) && !AtEnd()) {
+		const std::size_t startPos = mPos;
+		const int startDepth = mDepth;
+		const int startBlock = mBlockDepth;
+		try {
+			const bool isPrivate = MatchAny({ TokenType::KwPrivate });
+			if (Check(TokenType::KwFn)) {
+				if (!isClass) Fail(Current(), "structs cannot have methods; use a class");
+				StatementPointer m = ParseFunction();
+				static_cast<FunctionStatement*>(m.get())->isPrivate = isPrivate;
+				methods.push_back(std::move(m));
+			}
+			else if (Check(TokenType::KwLet) || Check(TokenType::KwVar)) {
+				fields.push_back(ParseField(isPrivate));
+			}
+			else {
+				Fail(Current(), "expected a field or a method");
+			}
+		}
+		catch (const ParseFailure&) {
+			Recover(startPos, startDepth, startBlock);
+		}
+	}
+	Expect(TokenType::RBrace, "expected '}' to close type body");
+	mBlockDepth--;
+	return std::make_unique<TypeDeclStatement>(
+		isClass,
+		std::string(name.lexeme),
+		std::move(fields),
+		std::move(methods),
+		kw.line,
+		kw.column
+	);
+}
+
+StatementPointer Parser::ParseImport()
+{
+	const Token kw = Advance();
+	if (!Check(TokenType::StringLiteral))
+		Fail(Current(), "import needs a plain string path, like import \"math\";");
+	const Token path = Advance();
+	ExpectSemicolon("expected ';' after import");
+	return std::make_unique<ImportStatement>(
+		Unescape(path.lexeme.substr(1, path.lexeme.size() - 2)), kw.line, kw.column);
+}
+
+Field Parser::ParseField(bool isPrivate)
+{
+	const Token kw = Advance();
+	const Token name = Expect(TokenType::Identifier, "expected a field name");
+	Expect(TokenType::Colon, "expected ':' after field name (fields need a type)");
+	std::string typeName = ParseType(false);
+	ExpressionPointer init;
+	if (MatchAny({ TokenType::Equal })) init = Expression();
+	ExpectSemicolon("expected ';' after field");
+	return Field{ 
+		kw.type == TokenType::KwVar,
+		isPrivate,
+		std::string(name.lexeme),
+		std::move(typeName),
+		std::move(init)
+	};
 }

@@ -1,0 +1,16 @@
+struct Vec {
+    var x: float;
+    var y: float = 0.5;
+}
+class Player {
+    var name: string;
+    let id: int = 1;
+    private var secret: int = 7;
+    fn init(name: string) -> void { self.name = name; }
+    private fn hidden() -> int { return self.secret; }
+}
+fn operator+(a: Vec, b: Vec) -> Vec { return a; }
+fn operator==(a: Vec, b: Vec) -> bool { return true; }
+fn operator[](v: Vec, i: int) -> float { return v.x; }
+var p: Player = Player("Amash");
+import "math";
