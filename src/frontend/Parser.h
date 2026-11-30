@@ -30,6 +30,7 @@ private:
 	bool Check(TokenType type) const;
 	bool IsPlace(const Expression& e);
 	bool CheckAhead(std::size_t offset, TokenType type) const;
+	bool IsGenericCallAhead() const;
 	const Token& Expect(TokenType type, const std::string& msg);
 	[[noreturn]]
 	void Fail(const Token& at, const std::string& msg);
@@ -57,8 +58,13 @@ private:
 	StatementPointer ParseContinue();
 	StatementPointer ParseFunction();
 	StatementPointer ParseFor();
-
+	ExpressionPointer Cast();
+	ExpressionPointer ParseInterpolated();
+	StatementPointer ParseTypeDecl();
+	StatementPointer ParseImport();
+	std::string ParseOperatorName();
 	std::string ParseType(bool allowVoid);
+	Field ParseField(bool isPrivate);
 
 private:
 	const std::vector<Token>& mTokens;
