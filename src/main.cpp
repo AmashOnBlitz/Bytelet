@@ -7,6 +7,7 @@
 #include <sstream>
 #include <vector>
 #include "frontend/Parser.h"
+#include "semantic/TypeTable.h"
 
 namespace {
 	using namespace bytelet::build;
@@ -115,6 +116,39 @@ int PrintAst(const std::string& source) {
 	return EXITOK;
 }
 
+[[nodiscard]]
+int DumpTypes(int argc, char* argv[])
+{
+	if (argc < 3) {
+		std::cerr << "error: --types needs at least one type name\n";
+		return EXITUSAGE;
+	}
+
+	TypeTable table;
+	table.DeclareUser("Player", true);
+
+	const Type* first = nullptr;
+	for (int i = 2; i < argc; ++i) {
+		std::string name = argv[i];
+		const Type* type = table.Find(name);
+		std::cout << name << " -> ";
+		if (type)
+			std::cout << type->name;
+		else
+			std::cout << "unknown type";
+		std::cout << '\n';
+		if (name == "Int[]" && !first)
+			first = type;
+	}
+
+	const Type* second = table.Find("Int[]");
+	std::cout << "\nInterning check: "
+		<< (first == second ? "same pointer" : "different pointer")
+		<< '\n';
+
+	return EXITOK;
+}
+
 int main(int argc, char* argv[]) {
 
 	if (argc < 2) {
@@ -138,6 +172,9 @@ int main(int argc, char* argv[]) {
 			return EXITUSAGE;
 		}
 		return PrintAst(argv[2]);
+	}
+	if (arg == "--types") {
+		return DumpTypes(argc, argv);
 	}
 	if (arg.starts_with("-")) {
 		std::cerr << "error: unknown option '" << arg << "'\n";
