@@ -1,0 +1,58 @@
+#ifndef TYPETABLE_H
+#define TYPETABLE_H
+#include <map>
+#include <memory>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "Type.h"
+#include <utility>
+
+class TypeTable {
+public:
+	TypeTable();
+
+	const Type* Error() const {
+		return mError; 
+	}
+	const Type* Void() const { 
+		return mVoid; 
+	}
+	const Type* Int() const {
+		return mInt; 
+	}
+	const Type* Float() const { 
+		return mFloat; 
+	}
+	const Type* Bool() const 
+	{ 
+		return mBool; 
+	}
+	const Type* String() const 
+	{
+		return mString; 
+	}
+
+	const Type* ArrayOf(const Type* element);
+	const Type* FunctionOf(
+		const std::vector<const Type*>& params,
+		const Type* returnType
+	);
+
+	const Type* DeclareUser(const std::string& name, bool isClass);
+	const Type* Find(const std::string& name);
+
+private:
+	Type* Make(TypeKind kind, const std::string& name);
+
+	std::vector<std::unique_ptr<Type>> mAll;
+	std::map<std::string, Type*> mByName;
+	Type* mError;
+	Type* mVoid;
+	Type* mInt;
+	Type* mFloat;
+	Type* mBool;
+	Type* mString;
+};
+
+#endif // !TYPETABLE_H

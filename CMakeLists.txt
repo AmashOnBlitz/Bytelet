@@ -31,7 +31,10 @@ src/frontend/lexer.h
 src/frontend/Parser.cpp
 src/frontend/Parser.h
 src/frontend/Ast.h
-)
+src/semantic/Type.h
+src/semantic/TypeTable.h
+src/semantic/TypeTable.cpp
+ "src/semantic/Type.h")
 target_include_directories(${BYTELET_CLI_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 
 if (MSVC)
