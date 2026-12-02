@@ -34,6 +34,8 @@ src/frontend/Ast.h
 src/semantic/Type.h
 src/semantic/TypeTable.h
 src/semantic/TypeTable.cpp
+src/diagnostics/Diagnostic.h
+src/diagnostics/Diagnostic.cpp
  "src/semantic/Type.h")
 target_include_directories(${BYTELET_CLI_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 

@@ -8,6 +8,7 @@
 #include <vector>
 #include "frontend/Parser.h"
 #include "semantic/TypeTable.h"
+#include "diagnostics/Diagnostic.h"
 
 namespace {
 	using namespace bytelet::build;
@@ -29,93 +30,132 @@ namespace {
 			<< "  " << CLINAME << " --version                     Print version\n"
 			<< "  " << CLINAME << " --help                        Print this help\n";
 	}
+
+	bool ReadFile(const std::string& path, std::string& out) {
+		std::ifstream f(path, std::ios::binary);
+		if (!f) return false;
+		std::stringstream buff;
+		buff << f.rdbuf();
+		out = buff.str();
+		return true;
+	}
 }
 
 [[nodiscard]]
+[[nodiscard]]
 int DumpTokens(const std::string& path) {
-	std::ifstream f(path, std::ios::binary);
-	if (!f) {
+	std::string source;
+	if (!ReadFile(path, source)) {
 		std::cerr << "error: cannot open '" << path << "'\n";
 		return EXITNOINPUT;
 	}
-	std::stringstream buff;
-	buff << f.rdbuf();
-	std::string corpus = buff.str();
 
-	Lexer lexer(corpus);
+	Lexer lexer(source);
 	std::vector<Token> tokens = lexer.Tokenize();
 
 	for (const auto& token : tokens) {
 		std::cout << "[" << token.line << ":" << token.column << "] "
 			<< token.lexeme << " | " << TokenTypeName(token.type) << "\n";
 	}
+
+	DiagnosticList diags;
 	for (const auto& err : lexer.errors()) {
-		std::cerr << path << ":" << err.line << ":" << err.column
-			<< ": error: " << err.msg << "\n";
+		diags.Add(Stage::Lexer, path, err.line, err.column, err.msg);
 	}
-	return lexer.errors().empty() ? EXITOK : EXITDATAERR;
+	if (diags.HasErrors()) {
+		diags.Print(std::cerr, source);
+		return EXITDATAERR;
+	}
+	return EXITOK;
 }
 
 [[nodiscard]]
-int ParseProgram(const std::string& path) {
-	std::ifstream f(path, std::ios::binary);
-	if (!f) {
+int PrintProgramAst(const std::string& path) {
+	std::string source;
+	if (!ReadFile(path, source)) {
 		std::cerr << "error: cannot open '" << path << "'\n";
 		return EXITNOINPUT;
 	}
-	std::stringstream buff;
-	buff << f.rdbuf();
-	std::string corpus = buff.str();
 
-	Lexer lexer(corpus);
+	DiagnosticList diags;
+
+	Lexer lexer(source);
 	std::vector<Token> tokens = lexer.Tokenize();
-	if (!lexer.errors().empty()) {
-		std::cerr << "error: cannot proceed parsing, lexer faced error(s)\n";
+	for (const auto& err : lexer.errors()) {
+		diags.Add(
+			Stage::Lexer,
+			path,
+			err.line,
+			err.column,
+			err.msg
+		);
+	}
+	if (diags.HasErrors()) {
+		diags.Print(std::cerr, source);
 		return EXITDATAERR;
 	}
 
 	Parser parser(tokens);
 	auto program = parser.ParseProgram();
-
-	if (!parser.Errors().empty()) {
-		for (const auto& err : parser.Errors()) {
-			std::cerr << path << ":" << err.line << ":" << err.column
-				<< ": error: " << err.msg << "\n";
-		}
+	for (const auto& err : parser.Errors()) {
+		diags.Add(
+			Stage::Parser,
+			path,
+			err.line,
+			err.column,
+			err.msg
+		);
+	}
+	if (diags.HasErrors()) {
+		diags.Print(std::cerr, source);
 		return EXITDATAERR;
 	}
+
 	for (const auto& statement : program) {
 		std::cout << statement->ToString() << "\n";
 	}
 	return EXITOK;
 }
-
 [[nodiscard]]
 int PrintAst(const std::string& source) {
+	DiagnosticList diags;
+
 	Lexer lexer(source);
 	std::vector<Token> tokens = lexer.Tokenize();
-
-	if (!lexer.errors().empty()) {
-		for (const auto& err : lexer.errors()) {
-			std::cerr << "<expr>:" << err.line << ":" << err.column
-				<< ": error: " << err.msg << "\n";
-		}
+	for (const auto& err : lexer.errors()) {
+		diags.Add
+		(
+			Stage::Lexer,
+			"<expr>",
+			err.line,
+			err.column,
+			err.msg
+		);
+	}
+	if (diags.HasErrors()) {
+		diags.Print(std::cerr, source);
 		return EXITDATAERR;
 	}
 
 	Parser parser(tokens);
 	ExpressionPointer tree = parser.ParseExpression();
-	if (!tree) {
-		for (const auto& err : parser.Errors()) {
-			std::cerr << "<expr>:" << err.line << ":" << err.column
-				<< ": error: " << err.msg << "\n";
-		}
+	for (const auto& err : parser.Errors()) {
+		diags.Add(
+			Stage::Parser,
+			"<expr>",
+			err.line,
+			err.column,
+			err.msg
+		);
+	}
+	if (diags.HasErrors() || !tree) {
+		diags.Print(std::cerr, source);
 		return EXITDATAERR;
 	}
+
 	std::cout << tree->ToString() << "\n";
 	return EXITOK;
 }
-
 [[nodiscard]]
 int DumpTypes(int argc, char* argv[])
 {
@@ -195,8 +235,8 @@ int main(int argc, char* argv[]) {
 		return DumpTokens(path);
 	}
 	if (argc > iCmd && std::string_view(argv[iCmd]) == "--ast") {
-		return ParseProgram(path);
+		return PrintProgramAst(path);
 	}
-	std::cerr << "error: running scripts is not implemented yet (got '" << arg << ";)\n";
+	std::cerr << "error: running scripts is not implemented yet (got '" << arg << ")\n";
 	return EXITUSAGE;
 }
