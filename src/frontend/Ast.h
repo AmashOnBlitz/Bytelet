@@ -33,6 +33,7 @@ class Expression {
 public:
 	int line;
 	int column;
+	const Type* type = nullptr;
 	Expression(int l, int c) : line(l), column(c) {
 
 	}
@@ -167,6 +168,7 @@ public:
 	std::string name;
 	std::string typeName;
 	ExpressionPointer init;
+	const Type* resolvedType = nullptr;
 	VarDeclStatement(bool m, std::string n, std::string t, ExpressionPointer i, int l, int c)
 		: Statement(l, c), 
 		isMutable(m),
