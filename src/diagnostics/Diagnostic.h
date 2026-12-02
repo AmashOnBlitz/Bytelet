@@ -1,0 +1,51 @@
+#ifndef DIAGNOSTIC_H
+#define DIAGNOSTIC_H
+#include <ostream>
+#include <string>
+#include <vector>
+
+enum class Stage { 
+	Lexer,
+	Parser,
+	Semantic,
+	Runtime 
+};
+
+const char* StageName(Stage stage);
+
+struct Diagnostic {
+	Stage stage;
+	std::string file;
+	int line;
+	int column;
+	std::string message;
+};
+
+class DiagnosticList {
+public:
+	void Add(
+		Stage stage,
+		const std::string& file,
+		int line,
+		int column,
+		const std::string& message
+	);
+	bool HasErrors() const { 
+		return !mItems.empty(); 
+	}
+	std::size_t Count() const { 
+		return mItems.size(); 
+	}
+	const std::vector<Diagnostic>& Items() const {
+		return mItems; 
+	}
+	void Print(
+		std::ostream& out,
+		const std::string& source
+	) const;
+
+private:
+	std::vector<Diagnostic> mItems;
+};
+
+#endif // !DIAGNOSTIC_H
