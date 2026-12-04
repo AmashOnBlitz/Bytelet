@@ -9,6 +9,7 @@
 #include "frontend/Parser.h"
 #include "semantic/TypeTable.h"
 #include "diagnostics/Diagnostic.h"
+#include "SelfTest.h"
 
 namespace {
 	using namespace bytelet::build;
@@ -216,6 +217,9 @@ int main(int argc, char* argv[]) {
 	if (arg == "--types") {
 		return DumpTypes(argc, argv);
 	}
+	if (arg == "--selftest") 
+		return RunSelfTest();
+
 	if (arg.starts_with("-")) {
 		std::cerr << "error: unknown option '" << arg << "'\n";
 		return EXITUSAGE;

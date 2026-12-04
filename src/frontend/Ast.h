@@ -6,6 +6,7 @@
 #include <utility>
 #include <vector>
 
+class Type;
 #define OVERRIDE__TO_STRING__FUNCTION std::string ToString() const override
 
 inline std::string Unescape(std::string_view raw)
