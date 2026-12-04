@@ -1,15 +1,22 @@
-#pragma once
+#include "Scope.h"
 
-enum class SymbolKind { 
-	Variable,
-	Parameter 
-};
+bool Scope::Declare(const Symbol& symbol)
+{
+	auto [it, inserted] = mSymbols.emplace(symbol.name, symbol);
+	return inserted;
+}
 
-struct Symbol {
-	SymbolKind kind;
-	std::string name;
-	const Type* type;
-	bool isMutable;
-	int line;
-	int column;
-};
+const Symbol* Scope::LookupLocal(const std::string& name) const {
+    auto it = mSymbols.find(name);
+    if (it == mSymbols.end())
+        return nullptr;
+    return &it->second;
+}
+
+const Symbol* Scope::Lookup(const std::string& name) const
+{
+    const Symbol* symbol = LookupLocal(name);
+    if (symbol)
+        return symbol;
+    return mParent ? mParent->Lookup(name) : nullptr;
+}
