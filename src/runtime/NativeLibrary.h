@@ -138,12 +138,12 @@ Value CallNative(
 	}
 }
 
-class NativeModule {
+class NativeLibrary {
 public:
-	NativeModule(
+	NativeLibrary(
 		NativeRegistry& registry,
 		TypeTable& types,
-		std::string module,
+		std::string library,
 		std::string cppHeader,
 		std::string cppPrefix
 	);
@@ -175,7 +175,7 @@ private:
 	{
 		NativeFunction fn;
 		fn.name = name;
-		fn.module = mModule;
+		fn.module = mLibrary;
 		fn.params = {
 			NativeTypeOf<std::decay_t<Args>>(mTypes)...
 		};
@@ -197,7 +197,7 @@ private:
 private:
 	NativeRegistry& mRegistry;
 	TypeTable& mTypes;
-	std::string mModule;
+	std::string mLibrary;
 	std::string mHeader;
 	std::string mPrefix;
 };

@@ -41,8 +41,8 @@ src/semantic/Scope.cpp
 src/runtime/Value.h
 src/runtime/NativeRegistry.h
 src/runtime/NativeRegistry.cpp
-src/runtime/NativeModule.h
-src/runtime/NativeModule.cpp
+src/runtime/NativeLibrary.h
+src/runtime/NativeLibrary.cpp
 src/SelfTest.h
  "src/semantic/Type.h")
 target_include_directories(${BYTELET_CLI_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)

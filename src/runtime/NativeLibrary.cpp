@@ -1,21 +1,21 @@
-#include "NativeModule.h"
+#include "NativeLibrary.h"
 
-NativeModule::NativeModule(
+NativeLibrary::NativeLibrary(
     NativeRegistry& registry,
     TypeTable& types,
-    std::string module,
+    std::string library,
     std::string cppHeader,
     std::string cppPrefix
 )
     : mRegistry(registry),
     mTypes(types),
-    mModule(std::move(module)),
+    mLibrary(std::move(library)),
     mHeader(std::move(cppHeader)),
     mPrefix(std::move(cppPrefix))
 {
 }
 
-void NativeModule::Custom(
+void NativeLibrary::Custom(
     const std::string& name,
     const std::vector<const Type*>& params,
     const Type* returnType,
@@ -25,7 +25,7 @@ void NativeModule::Custom(
 {
     NativeFunction fn;
     fn.name = name;
-    fn.module = mModule;
+    fn.module = mLibrary;
     fn.params = params;
     fn.returnType = returnType;
     fn.impl = std::move(impl);
@@ -34,7 +34,7 @@ void NativeModule::Custom(
     mRegistry.Add(fn);
 }
 
-void NativeModule::Constant(
+void NativeLibrary::Constant(
     const std::string& name,
     const Type* type,
     const Value& value,
@@ -43,7 +43,7 @@ void NativeModule::Constant(
 {
     NativeConstant constant;
     constant.name = name;
-    constant.module = mModule;
+    constant.module = mLibrary;
     constant.type = type;
     constant.value = value;
     constant.cppExpr = cppExpr;
