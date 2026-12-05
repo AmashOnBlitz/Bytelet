@@ -42,6 +42,14 @@ public:
 	const Type* DeclareUser(const std::string& name, bool isClass);
 	const Type* Find(const std::string& name);
 
+	const Type* DeclareNative(const std::string& name, bool isClass);
+	void AddField(
+		const Type* owner,
+		const std::string& name,
+		const Type* fieldType,
+		bool isMutable
+	);
+
 private:
 	Type* Make(TypeKind kind, const std::string& name);
 

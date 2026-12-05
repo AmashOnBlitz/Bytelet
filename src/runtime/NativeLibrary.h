@@ -1,5 +1,5 @@
-#ifndef NATIVEMODULE_H
-#define NATIVEMODULE_H
+#ifndef NATIVELIBRARY_H
+#define NATIVELIBRARY_H
 #include <string>
 #include <vector>
 #include <type_traits>
@@ -175,7 +175,7 @@ private:
 	{
 		NativeFunction fn;
 		fn.name = name;
-		fn.module = mLibrary;
+		fn.library = mLibrary;
 		fn.params = {
 			NativeTypeOf<std::decay_t<Args>>(mTypes)...
 		};
@@ -202,4 +202,4 @@ private:
 	std::string mPrefix;
 };
 
-#endif // !NATIVEMODULE_H
+#endif // !NATIVELIBRARY_H

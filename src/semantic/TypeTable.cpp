@@ -84,3 +84,29 @@ const Type* TypeTable::Find(const std::string& name)
 
 	return nullptr;
 }
+
+const Type* TypeTable::DeclareNative(const std::string& name, bool isClass)
+{
+	const Type* created = DeclareUser(name, isClass);
+	if (!created)
+		return nullptr;
+
+	Type* type = mByName.at(name);
+	type->isNative = true;
+	return type;
+}
+
+void TypeTable::AddField(
+	const Type* owner,
+	const std::string& name,
+	const Type* fieldType,
+	bool isMutable
+)
+{
+	Type* type = mByName.at(owner->name);
+	type->fields.push_back({
+		name,
+		fieldType,
+		isMutable
+						   });
+}

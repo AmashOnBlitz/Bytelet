@@ -17,6 +17,14 @@ enum class TypeKind {
 	Function
 };
 
+class Type;
+
+struct FieldInfo {
+	std::string name;
+	const Type* type;
+	bool isMutable;
+};
+
 class Type {
 public:
 	TypeKind kind;
@@ -24,6 +32,8 @@ public:
 	const Type* element = nullptr;
 	std::vector<const Type*> params;
 	const Type* returnType = nullptr;
+	std::vector<FieldInfo> fields;
+	bool isNative = false;
 
 	Type(TypeKind k, std::string n) : kind(k), name(std::move(n)) {
 	

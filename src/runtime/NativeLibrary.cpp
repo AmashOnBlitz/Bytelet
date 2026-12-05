@@ -25,7 +25,7 @@ void NativeLibrary::Custom(
 {
     NativeFunction fn;
     fn.name = name;
-    fn.module = mLibrary;
+    fn.library = mLibrary;
     fn.params = params;
     fn.returnType = returnType;
     fn.impl = std::move(impl);
@@ -43,7 +43,7 @@ void NativeLibrary::Constant(
 {
     NativeConstant constant;
     constant.name = name;
-    constant.module = mLibrary;
+    constant.library = mLibrary;
     constant.type = type;
     constant.value = value;
     constant.cppExpr = cppExpr;
