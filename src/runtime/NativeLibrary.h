@@ -4,6 +4,9 @@
 #include <vector>
 #include <type_traits>
 #include <utility>
+#include <memory>
+#include <functional>
+#include <stdexcept>
 #include "NativeRegistry.h"
 #include "../semantic/TypeTable.h"
 #include "../semantic/Type.h"
@@ -138,6 +141,8 @@ Value CallNative(
 	}
 }
 
+template <class T> class NativeStruct;
+template <class T> class NativeClass;
 class NativeLibrary {
 public:
 	NativeLibrary(
@@ -168,6 +173,25 @@ public:
 		const Value& value,
 		const std::string& cppExpr
 	);
+
+	template <class T>
+	NativeStruct<T> Struct(const std::string& name);
+
+	template <class T>
+	NativeClass<T> Class(const std::string& name);
+
+	NativeRegistry& Registry() { 
+		return mRegistry;
+	}
+	TypeTable& Types() {
+		return mTypes; 
+	}
+	const std::string& Name() const {
+		return mLibrary; 
+	}
+	const std::string& Header() const {
+		return mHeader;
+	}
 
 private:
 	template <class R, class... Args>
@@ -201,5 +225,119 @@ private:
 	std::string mHeader;
 	std::string mPrefix;
 };
+
+template <class T, class... Args, std::size_t... I>
+Value ConstructNative(
+	const Type* type,
+	const std::vector<Value>& args,
+	std::index_sequence<I...>
+)
+{
+	auto object = std::make_shared<Object>();
+	object->type = type;
+	object->native = std::make_shared<T>(
+		NativeFromValue<std::decay_t<Args>>(args[I])...
+	);
+	return Value::FromObject(object);
+}
+
+template <class T, class R, class... A, class F, std::size_t... I>
+Value CallMethod(
+	F method,
+	const std::vector<Value>& args,
+	std::index_sequence<I...>
+)
+{
+	T& self = *std::static_pointer_cast<T>(
+		args[0].AsObject()->native
+	);
+
+	if constexpr (std::is_void_v<R>) {
+		std::invoke(
+			method,
+			self,
+			NativeFromValue<std::decay_t<A>>(args[I + 1])...
+		);
+		return Value::Void();
+	}
+	else {
+		R result = std::invoke(
+			method,
+			self,
+			NativeFromValue<std::decay_t<A>>(args[I + 1])...
+		);
+		return NativeToValue(std::move(result));
+	}
+}
+
+template <class T>
+class NativeClass {
+public:
+	NativeClass(NativeLibrary& library, const std::string& name)
+		: mLibrary(&library), mName(name)
+	{
+		mType = library.Types().DeclareNative(name, true);
+		if (!mType) throw std::logic_error("native type name already in use: " + name);
+	}
+
+	template <class... Args>
+	void Constructor()
+	{
+		NativeFunction fn;
+		fn.name = mName;
+		fn.library = mLibrary->Name();
+		fn.params = { NativeTypeOf<std::decay_t<Args>>(mLibrary->Types())... };
+		fn.returnType = mType;
+		const Type* type = mType;
+		fn.impl = [type](const std::vector<Value>& args) {
+			return ConstructNative<T, Args...>(type, args, std::index_sequence_for<Args...>{});
+		};
+		fn.cppCall = mName;
+		fn.cppHeader = mLibrary->Header();
+		mLibrary->Registry().Add(fn);
+	}
+
+	template <class R, class... A>
+	void Method(const std::string& name, R(T::* method)(A...)) { AddMethod<R, A...>(name, method); }
+
+	template <class R, class... A>
+	void Method(const std::string& name, R(T::* method)(A...) const) { AddMethod<R, A...>(name, method); }
+
+	const Type* TypePtr() const { return mType; }
+
+private:
+	template <class R, class... A, class F>
+	void AddMethod(const std::string& name, F method)
+	{
+		NativeFunction fn;
+		fn.name = name;
+		fn.library = mLibrary->Name();
+		fn.isMethod = true;
+		fn.params = { mType, NativeTypeOf<std::decay_t<A>>(mLibrary->Types())... };
+		fn.returnType = NativeTypeOf<std::decay_t<R>>(mLibrary->Types());
+		fn.impl = [method](const std::vector<Value>& args) {
+			return CallMethod<T, R, A...>(method, args, std::index_sequence_for<A...>{});
+		};
+		fn.cppCall = name;
+		fn.cppHeader = mLibrary->Header();
+		mLibrary->Registry().Add(fn);
+	}
+
+	NativeLibrary* mLibrary;
+	std::string mName;
+	const Type* mType;
+};
+
+template <class T>
+NativeStruct<T> NativeLibrary::Struct(const std::string& name)
+{
+	return NativeStruct<T>(*this, name);
+}
+
+template <class T>
+NativeClass<T> NativeLibrary::Class(const std::string& name)
+{
+	return NativeClass<T>(*this, name);
+}
 
 #endif // !NATIVELIBRARY_H
