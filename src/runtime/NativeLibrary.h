@@ -93,27 +93,27 @@ inline std::string NativeFromValue<std::string>(const Value& value)
 
 inline Value NativeToValue(long long value)
 {
-    return Value::Int(value);
+	return Value::Int(value);
 }
 
 inline Value NativeToValue(int value)
 {
-    return Value::Int(value);
+	return Value::Int(value);
 }
 
 inline Value NativeToValue(double value)
 {
-    return Value::Float(value);
+	return Value::Float(value);
 }
 
 inline Value NativeToValue(bool value)
 {
-    return Value::Bool(value);
+	return Value::Bool(value);
 }
 
 inline Value NativeToValue(std::string value)
 {
-    return Value::String(std::move(value));
+	return Value::String(std::move(value));
 }
 
 template <class ReturnType, class... Args, std::size_t... I>
@@ -156,9 +156,19 @@ public:
 	template <class Sig>
 	void Function(const std::string& name, Sig* function)
 	{
-		AddTyped(name, function);
+		AddTyped(name, mPrefix + name, function);
 	}
-	
+
+	template <class Sig>
+	void FunctionAs(
+		const std::string& name,
+		const std::string& cppCall,
+		Sig* function
+	)
+	{
+		AddTyped(name, cppCall, function);
+	}
+
 	void Custom(
 		const std::string& name,
 		const std::vector<const Type*>& params,
@@ -180,14 +190,14 @@ public:
 	template <class T>
 	NativeClass<T> Class(const std::string& name);
 
-	NativeRegistry& Registry() { 
+	NativeRegistry& Registry() {
 		return mRegistry;
 	}
 	TypeTable& Types() {
-		return mTypes; 
+		return mTypes;
 	}
 	const std::string& Name() const {
-		return mLibrary; 
+		return mLibrary;
 	}
 	const std::string& Header() const {
 		return mHeader;
@@ -195,7 +205,11 @@ public:
 
 private:
 	template <class R, class... Args>
-	void AddTyped(const std::string& name, R(*function)(Args...))
+	void AddTyped(
+		const std::string& name,
+		const std::string& cppCall,
+		R(*function)(Args...)
+	)
 	{
 		NativeFunction fn;
 		fn.name = name;
@@ -213,7 +227,7 @@ private:
 				std::index_sequence_for<Args...>{}
 			);
 		};
-		fn.cppCall = mPrefix + name;
+		fn.cppCall = cppCall;
 		fn.cppHeader = mHeader;
 		mRegistry.Add(fn);
 	}
