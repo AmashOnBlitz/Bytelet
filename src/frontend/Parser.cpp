@@ -748,28 +748,55 @@ bool Parser::IsPlace(const ::Expression& e) {
 
 void Parser::Synchronize()
 {
+	int braceDepth = 0;
+
 	while (!AtEnd())
 	{
-		if (mPos > 0 && Previous().type == TokenType::Semicolon) return;
+		if (braceDepth == 0 &&
+			mPos > 0 &&
+			Previous().type == TokenType::Semicolon)
+			return;
 
-		if (Check(TokenType::KwLet) ||
-			Check(TokenType::KwVar) ||
-			Check(TokenType::KwIf) ||
-			Check(TokenType::KwWhile) ||
-			Check(TokenType::KwFor) ||
-			Check(TokenType::KwFn) ||
-			Check(TokenType::KwReturn) ||
-			Check(TokenType::KwBreak) ||
-			Check(TokenType::KwNative) ||
-			Check(TokenType::KwStruct) ||
-			Check(TokenType::KwClass) ||
-			Check(TokenType::KwImport) ||
-			Check(TokenType::KwPrivate) ||
-			Check(TokenType::KwContinue)) 
+		if (braceDepth == 0 &&
+			(Check(TokenType::KwLet) ||
+			 Check(TokenType::KwVar) ||
+			 Check(TokenType::KwIf) ||
+			 Check(TokenType::KwWhile) ||
+			 Check(TokenType::KwFor) ||
+			 Check(TokenType::KwFn) ||
+			 Check(TokenType::KwReturn) ||
+			 Check(TokenType::KwBreak) ||
+			 Check(TokenType::KwNative) ||
+			 Check(TokenType::KwStruct) ||
+			 Check(TokenType::KwClass) ||
+			 Check(TokenType::KwImport) ||
+			 Check(TokenType::KwPrivate) ||
+			 Check(TokenType::KwContinue)))
 		{
 			return;
 		}
-		if (Check(TokenType::RBrace) && mBlockDepth > 0) return;
+
+		if (Check(TokenType::LBrace))
+		{
+			braceDepth++;
+			Advance();
+			continue;
+		}
+
+		if (Check(TokenType::RBrace))
+		{
+			if (braceDepth > 0)
+			{
+				braceDepth--;
+				Advance();
+				continue;
+			}
+			if (mBlockDepth > 0)
+				return;
+			Advance();
+			return;
+		}
+
 		Advance();
 	}
 }

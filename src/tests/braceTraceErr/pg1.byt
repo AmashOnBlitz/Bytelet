@@ -1,0 +1,7 @@
+fn main() -> Void {
+    // Your existing test code
+
+    for (i in 0..3) {
+        // ...
+    }
+}
