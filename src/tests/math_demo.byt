@@ -1,0 +1,92 @@
+// math_demo.byt
+// Illustrates what becomes available after `import "math";` once the
+// module loader is wired to call RegisterMathLibrary(registry, types).
+//
+// Nothing here runs yet — the runtime does not yet resolve `import "math"`
+// to the C++ registration. This file is a forward-looking usage example.
+
+import "math";
+
+native fn print(value: int) -> void;
+native fn print(value: float) -> void;
+native fn print(value: string) -> void;
+native fn print(value: bool) -> void;
+
+fn main() -> void {
+    // ---- constants ----
+    print(pi);            // 3.14159...
+    print(e);             // 2.71828...
+    print(tau);           // 6.28318...   (= 2*pi)
+    print(phi);           // 1.61803...   (golden ratio)
+    print(sqrt2);         // 1.41421...
+    print(ln2);           // 0.69314...
+    print(egamma);        // 0.57721...   (Euler-Mascheroni)
+    print(inf);           // inf
+    print(nan);           // nan (or "nan" depending on FormatFloat)
+
+    // ---- trigonometry ----
+    var r = 45.0;
+    var deg = rad_to_deg(pi);          // 180
+    var rad = deg_to_rad(180.0);       // ~3.14159
+    print(sin(pi / 2.0));              // 1
+    print(cos(0.0));                   // 1
+    print(tan(0.0));                   // 0
+    print(atan2(1.0, 1.0));            // ~0.785 (pi/4)
+
+    // ---- hyperbolic ----
+    print(sinh(0.0));                  // 0
+    print(cosh(0.0));                  // 1
+    print(tanh(0.0));                  // 0
+
+    // ---- power / exp / log ----
+    print(pow(2.0, 10.0));             // 1024
+    print(sqrt(144.0));                // 12
+    print(cbrt(27.0));                 // 3
+    print(exp(1.0));                   // ~2.71828
+    print(log(e));                     // 1
+    print(log2(8.0));                  // 3
+    print(log10(1000.0));              // 3
+    print(hypot(3.0, 4.0));            // 5
+    print(hypot3(1.0, 2.0, 2.0));      // 3
+
+    // ---- rounding ----
+    print(floor(3.9));                 // 3
+    print(ceil(3.1));                  // 4
+    print(round(2.5));                 // 3
+    print(trunc(-2.9));                // -2
+    print(llround(3.6));               // 4 (returns int)
+
+    // ---- float manipulation ----
+    print(fmod(7.0, 3.0));             // 1
+    print(fmin(2.0, 3.0));             // 2
+    print(fmax(2.0, 3.0));             // 3
+    print(fma(2.0, 3.0, 4.0));         // 2*3 + 4 = 10
+    print(fabs(-5.5));                 // 5.5
+    print(copysign(3.0, -1.0));        // -3
+
+    // ---- classification ----
+    print(isnan(nan));                 // true
+    print(isinf(inf));                 // true
+    print(isfinite(3.14));             // true
+    print(isnormal(0.0));              // false
+    print(signbit(-3.0));              // true
+
+    // ---- error / gamma ----
+    print(erf(1.0));                   // ~0.8427
+    print(tgamma(5.0));                // 24  (4!)
+
+    // ---- integer helpers ----
+    print(abs(-7));                    // 7         (int overload)
+    print(abs(-7.5));                  // 7.5       (float overload)
+    print(gcd(12, 18));                // 6
+    print(lcm(4, 6));                  // 12
+    print(factorial(5));               // 120
+    print(clamp(15, 0, 10));           // 10        (int overload)
+    print(clamp(3.14, 0.0, 10.0));     // 3.14      (float overload)
+    print(min(3, 7));                  // 3
+    print(max(3.0, 7.0));              // 7
+    print(midpoint(0, 10));            // 5
+
+    // ---- convenience ----
+    print(lerp(0.0, 100.0, 0.25));     // 25
+}

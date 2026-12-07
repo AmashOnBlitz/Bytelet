@@ -44,6 +44,10 @@ src/runtime/NativeRegistry.cpp
 src/runtime/NativeLibrary.h
 src/runtime/NativeLibrary.cpp
 src/SelfTest.h
+src/stdlib/maths/MathLibrary.h
+src/stdlib/maths/MathLibrary.cpp
+src/stdlib/StdLib.h
+src/stdlib/StdLib.cpp
  "src/semantic/Type.h")
 target_include_directories(${BYTELET_CLI_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 

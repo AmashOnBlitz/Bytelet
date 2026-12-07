@@ -2,6 +2,8 @@
 #include <iostream>
 #include "semantic/Scope.h"
 #include "semantic/TypeTable.h"
+#include "runtime/NativeRegistry.h"
+#include "stdlib/StdLib.h"
 
 static int gChecks = 0;
 static int gFailures = 0;
@@ -59,10 +61,31 @@ static void TestScope()
 	Check(global.Lookup("nope") == nullptr, "unknown name");
 }
 
+static void TestStdLib()
+{
+	NativeRegistry registry;
+	TypeTable types;
+	RegisterStdLib(registry, types);
+
+	const NativeFunction* sinFn = registry.FindExact(
+		"math", "sin", { types.Float() });
+	Check(sinFn != nullptr, "math.sin registered");
+	Check(registry.FindExact("math", "abs", { types.Int() }) != nullptr,
+		  "math.abs(int) registered");
+	Check(registry.FindExact("math", "abs", { types.Float() }) != nullptr,
+		  "math.abs(float) registered");
+	Check(registry.FindConstant("math", "pi") != nullptr,
+		  "math.pi registered");
+	Value r = sinFn->impl({ Value::Float(3.14159265358979323846 / 2.0) });
+	Check(r.IsFloat() && std::abs(r.AsFloat() - 1.0) < 1e-12,
+		  "math.sin(pi/2) == 1");
+}
+
 int RunSelfTest()
 {
 	TestTypeTable();
 	TestScope();
+	TestStdLib();
 	if (gFailures == 0) {
 		std::cout << "ALL PASSED (" << gChecks << " checks)\n";
 		return 0;

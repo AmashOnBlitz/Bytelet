@@ -27,6 +27,8 @@ struct NativeFunction {
 
     std::string cppCall;
     std::string cppHeader;
+
+    bool isMethod = false;
 };
 
 struct NativeConstant {
