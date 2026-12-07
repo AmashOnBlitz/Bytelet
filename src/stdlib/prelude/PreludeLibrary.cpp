@@ -1,7 +1,7 @@
 #include "PreludeLibrary.h"
-#include "runtime/NativeLibrary.h"
-#include "semantic/TypeTable.h"
-#include "runtime/Value.h"
+#include "../../runtime/NativeLibrary.h"
+#include "../../semantic/TypeTable.h"
+#include "../../runtime/Value.h"
 
 #include <charconv>
 #include <iostream>
