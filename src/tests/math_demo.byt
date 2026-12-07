@@ -1,19 +1,10 @@
-// math_demo.byt
-// Illustrates what becomes available after `import "math";` once the
-// module loader is wired to call RegisterMathLibrary(registry, types).
-//
-// Nothing here runs yet — the runtime does not yet resolve `import "math"`
-// to the C++ registration. This file is a forward-looking usage example.
-
 import "math";
-
 native fn print(value: int) -> void;
 native fn print(value: float) -> void;
 native fn print(value: string) -> void;
 native fn print(value: bool) -> void;
 
 fn main() -> void {
-    // ---- constants ----
     print(pi);            // 3.14159...
     print(e);             // 2.71828...
     print(tau);           // 6.28318...   (= 2*pi)
@@ -24,7 +15,6 @@ fn main() -> void {
     print(inf);           // inf
     print(nan);           // nan (or "nan" depending on FormatFloat)
 
-    // ---- trigonometry ----
     var r = 45.0;
     var deg = rad_to_deg(pi);          // 180
     var rad = deg_to_rad(180.0);       // ~3.14159
@@ -33,7 +23,6 @@ fn main() -> void {
     print(tan(0.0));                   // 0
     print(atan2(1.0, 1.0));            // ~0.785 (pi/4)
 
-    // ---- hyperbolic ----
     print(sinh(0.0));                  // 0
     print(cosh(0.0));                  // 1
     print(tanh(0.0));                  // 0

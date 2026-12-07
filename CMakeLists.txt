@@ -46,6 +46,8 @@ src/runtime/NativeLibrary.cpp
 src/SelfTest.h
 src/stdlib/maths/MathLibrary.h
 src/stdlib/maths/MathLibrary.cpp
+src/stdlib/prelude/PreludeLibrary.h
+src/stdlib/prelude/PreludeLibrary.h
 src/stdlib/StdLib.h
 src/stdlib/StdLib.cpp
  "src/semantic/Type.h")
