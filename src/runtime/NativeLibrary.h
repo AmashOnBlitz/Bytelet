@@ -156,9 +156,16 @@ public:
 	template <class Sig>
 	void Function(const std::string& name, Sig* function)
 	{
-		AddTyped(name, function);
+		AddTyped(name, name, function);
 	}
-	
+
+	// Script name differs from the Cpp name
+	template <class Sig>
+	void FunctionAs(const std::string& name, const std::string& cppName, Sig* function)
+	{
+		AddTyped(name, cppName, function);
+	}
+
 	void Custom(
 		const std::string& name,
 		const std::vector<const Type*>& params,
@@ -213,7 +220,7 @@ private:
 				std::index_sequence_for<Args...>{}
 			);
 		};
-		fn.cppCall = mPrefix + name;
+		fn.cppCall = mPrefix + cppName;
 		fn.cppHeader = mHeader;
 		mRegistry.Add(fn);
 	}
