@@ -23,6 +23,7 @@ struct FieldInfo {
 	std::string name;
 	const Type* type;
 	bool isMutable;
+	bool isPrivate = false;
 };
 
 class Type {

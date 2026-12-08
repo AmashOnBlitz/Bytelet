@@ -47,7 +47,8 @@ public:
 		const Type* owner,
 		const std::string& name,
 		const Type* fieldType,
-		bool isMutable
+		bool isMutable,
+		bool isPrivate = false
 	);
 
 private:

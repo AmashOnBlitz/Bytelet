@@ -100,13 +100,15 @@ void TypeTable::AddField(
 	const Type* owner,
 	const std::string& name,
 	const Type* fieldType,
-	bool isMutable
+	bool isMutable,
+	bool isPrivate
 )
 {
 	Type* type = mByName.at(owner->name);
 	type->fields.push_back({
 		name,
 		fieldType,
-		isMutable
-						   });
+		isMutable,
+		isPrivate
+	});
 }
