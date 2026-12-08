@@ -7,6 +7,8 @@
 #include <vector>
 
 class Type;
+struct FunctionSymbol;
+struct NativeConstant;
 #define OVERRIDE__TO_STRING__FUNCTION std::string ToString() const override
 
 inline std::string Unescape(std::string_view raw)
@@ -89,6 +91,9 @@ public:
 class IdentExpr : public Expression {
 public:
 	std::string name;
+	int symbolId = -1;
+	bool isGlobal = false;
+	const NativeConstant* constant = nullptr;
 	IdentExpr(std::string n, int l, int c) : Expression(l, c), name(std::move(n)) {
 
 	}
@@ -101,6 +106,7 @@ class UnaryExpr : public Expression {
 public:
 	std::string op;
 	ExpressionPointer operand;
+	const FunctionSymbol* userOperator = nullptr;
 	UnaryExpr(std::string o, ExpressionPointer e, int l, int c) :
 		Expression(l, c), op(std::move(o)), operand(std::move(e)) {
 
@@ -115,6 +121,8 @@ public:
 	std::string op;
 	ExpressionPointer left;
 	ExpressionPointer right;
+	const FunctionSymbol* userOperator = nullptr;
+	bool negated = false;
 	BinaryExpr(std::string o, ExpressionPointer a, ExpressionPointer b, int l, int c)
 		: Expression(l, c), op(std::move(o)), left(std::move(a)), right(std::move(b)) {
 	}
@@ -142,6 +150,7 @@ class IndexExpr : public Expression {
 public:
 	ExpressionPointer object;
 	ExpressionPointer index;
+	const FunctionSymbol* userOperator = nullptr;
 	IndexExpr(ExpressionPointer o, ExpressionPointer i, int l, int c)
 		: Expression(l, c), object(std::move(o)), index(std::move(i)) {
 	}
@@ -170,6 +179,7 @@ public:
 	std::string typeName;
 	ExpressionPointer init;
 	const Type* resolvedType = nullptr;
+	int symbolId = -1;
 	VarDeclStatement(bool m, std::string n, std::string t, ExpressionPointer i, int l, int c)
 		: Statement(l, c), 
 		isMutable(m),
@@ -304,6 +314,7 @@ public:
 	StatementPointer body;
 	bool isNative;
 	bool isPrivate = false;
+	const FunctionSymbol* symbol = nullptr;
 	FunctionStatement(
 		std::string n,
 		std::vector<Parameter> p,
@@ -424,6 +435,8 @@ public:
 	std::vector<ExpressionPointer> args;
 	std::vector<std::string> typeArgs;
 	bool isPrivate = false;
+	const FunctionSymbol* target = nullptr;
+	const Type* constructs = nullptr;
 	CallExpr(ExpressionPointer c, std::vector<ExpressionPointer> a,
 			 std::vector<std::string> ta, int l, int col)
 		: Expression(l, col), callee(std::move(c)), args(std::move(a)), typeArgs(std::move(ta)) {
@@ -446,6 +459,9 @@ class MemberExpr : public Expression {
 public:
 	ExpressionPointer object;
 	std::string name;
+	int fieldIndex = -1;
+	bool isLibraryAccess = false;
+	const NativeConstant* constant = nullptr;
 	MemberExpr(
 		ExpressionPointer o,
 		std::string n,
@@ -467,6 +483,7 @@ class CastExpr : public Expression {
 public:
 	ExpressionPointer expr;
 	std::string typeName;
+	bool isImplicit = false;
 	CastExpr(ExpressionPointer e,
 			 std::string t,
 			 int l,
@@ -486,6 +503,7 @@ class InterpolatedExpr : public Expression {
 public:
 	std::vector<std::string> parts;
 	std::vector<ExpressionPointer> exprs;
+	std::vector<const FunctionSymbol*> converters;
 	InterpolatedExpr(
 		std::vector<std::string> p,
 		std::vector<ExpressionPointer> e,
@@ -517,7 +535,9 @@ struct Field {
 	bool isPrivate;
 	std::string name;
 	std::string typeName;
-	ExpressionPointer init;                    // may be null
+	ExpressionPointer init;
+	int line = 0;
+	int column = 0;
 };
 
 class TypeDeclStatement : public Statement {

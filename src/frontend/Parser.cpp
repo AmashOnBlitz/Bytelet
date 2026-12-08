@@ -696,7 +696,7 @@ std::string Parser::ParseType(bool allowVoid)
 		base = std::string(Advance().lexeme);
 	}
 	else if (allowVoid && MatchAny({ TokenType::KwVoid })) {
-		return "void";
+		return "Void";
 	}
 	else {
 		Fail(Current(), "expected a type name");
@@ -918,6 +918,8 @@ Field Parser::ParseField(bool isPrivate)
 		isPrivate,
 		std::string(name.lexeme),
 		std::move(typeName),
-		std::move(init)
+		std::move(init),
+		kw.line,
+		kw.column
 	};
 }

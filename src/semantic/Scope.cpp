@@ -13,6 +13,13 @@ const Symbol* Scope::LookupLocal(const std::string& name) const {
     return &it->second;
 }
 
+std::vector<std::string> Scope::Names() const
+{
+    std::vector<std::string> names;
+    for (const auto& entry : mSymbols) names.push_back(entry.first);
+    return names;
+}
+
 const Symbol* Scope::Lookup(const std::string& name) const
 {
     const Symbol* symbol = LookupLocal(name);

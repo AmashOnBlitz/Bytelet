@@ -2,11 +2,13 @@
 
 #include <map>
 #include <string>
+#include <vector>
 #include "Type.h"
 
 enum class SymbolKind {
 	Variable,
-	Parameter
+	Parameter,
+	Global
 };
 
 struct Symbol {
@@ -16,6 +18,7 @@ struct Symbol {
 	bool isMutable;
 	int line;
 	int column;
+	int id = 0;
 };
 
 class Scope {
@@ -27,6 +30,7 @@ public:
 	const Symbol* Lookup(const std::string& name) const;
 	const Symbol* LookupLocal(const std::string& name) const;
 	Scope* Parent() const { return mParent; }
+	std::vector<std::string> Names() const;
 
 private:
 	Scope* mParent;
