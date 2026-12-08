@@ -52,6 +52,8 @@ src/stdlib/StdLib.h
 src/stdlib/StdLib.cpp
 src/semantic/FunctionTable.h
 src/semantic/FunctionTable.cpp
+src/semantic/SemanticAnalyzer.h
+src/semantic/SemanticAnalyzer.cpp
  "src/semantic/Type.h")
 target_include_directories(${BYTELET_CLI_NAME} PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/generated
