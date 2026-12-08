@@ -50,8 +50,12 @@ src/stdlib/prelude/PreludeLibrary.h
 src/stdlib/prelude/PreludeLibrary.cpp
 src/stdlib/StdLib.h
 src/stdlib/StdLib.cpp
+src/semantic/FunctionTable.h
+src/semantic/FunctionTable.cpp
  "src/semantic/Type.h")
-target_include_directories(${BYTELET_CLI_NAME} PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
+target_include_directories(${BYTELET_CLI_NAME} PRIVATE
+    ${CMAKE_CURRENT_BINARY_DIR}/generated
+    ${CMAKE_CURRENT_SOURCE_DIR}/src)
 
 if (MSVC)
     target_compile_options(${BYTELET_CLI_NAME} PRIVATE /W4 /permissive-)
@@ -74,3 +78,12 @@ set_tests_properties(unknown_option_fails PROPERTIES WILL_FAIL TRUE)
 
 add_test(NAME no_args_fails COMMAND ${BYTELET_CLI_NAME})
 set_tests_properties(no_args_fails PROPERTIES WILL_FAIL TRUE)
+
+add_test(NAME selftest COMMAND ${BYTELET_CLI_NAME} --selftest)
+set_tests_properties(selftest PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASSED")
+
+add_test(NAME sem_ok COMMAND ${BYTELET_CLI_NAME} ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/sem_ok.byt --check)
+set_tests_properties(sem_ok PROPERTIES PASS_REGULAR_EXPRESSION "ok: no semantic errors")
+
+add_test(NAME sem_err COMMAND ${BYTELET_CLI_NAME} ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/sem_err.byt --check)
+set_tests_properties(sem_err PROPERTIES PASS_REGULAR_EXPRESSION "unknown library 'maths'; did you mean 'math'?")
