@@ -2,7 +2,6 @@
 #include "../../NTPreprocessor.h"
 #include "Size.h"
 #include "Point.h"
-#include "Line.h"
 
 namespace NT_GRAPHICS {
 	
@@ -116,27 +115,6 @@ namespace NT_GRAPHICS {
 			return Width() == 0 || Height() == 0;
 		}
 
-		bool InBound(const Point& point) const {
-			return (
-				Left() <= point.X() &&
-				Right() >= point.X() &&
-				Top() <= point.Y() &&
-				Bottom() >= point.Y()
-				);
-		}
-
-		bool Intersects(const Point& point) const {
-			return InBound(point);
-		}
-
-		bool InBound(const Rect& rect) const {
-			return InBoundOrIntersects(rect, false);
-		}
-
-		bool Intersects(const Rect& rect) const {
-			return InBoundOrIntersects(rect, true);
-		}
-
 		bool operator==(const Rect& oth) const{
 			return (
 				this->Top() == oth.Top() &&
@@ -148,57 +126,6 @@ namespace NT_GRAPHICS {
 
 		bool operator!=(const Rect& oth) const {
 			return !(*this == oth);
-		}
-
-	private:
-		bool InBoundOrIntersects(const Rect& rect, bool checkIntersection) 
-		const {
-			Point p1 = { rect.Left(), rect.Top() };
-			Point p2 = { rect.Right(), rect.Top() };
-			Point p3 = { rect.Left(), rect.Bottom() };
-			Point p4 = { rect.Right(), rect.Bottom() };
-			if (checkIntersection) {
-				if (
-					this->InBound(p1) ||
-					this->InBound(p2) ||
-					this->InBound(p3) ||
-					this->InBound(p4) ||
-					rect.InBound({ Left(), Top() }) ||
-					rect.InBound({ Right(), Top() }) ||
-					rect.InBound({ Left(), Bottom() }) ||
-					rect.InBound({ Right(), Bottom() })
-					) {
-					return true;
-				}
-
-				std::array<Line, 4> edges1 = Edges();
-				std::array<Line, 4> edges2 = rect.Edges();
-				for (const Line& edge1 : edges1) {
-					for (const Line& edge2 : edges2) {
-						if (edge1.Intersects(edge2))
-							return true;
-					}
-				}
-
-				return false;
-			}
-			else {
-				return (
-					InBound(p1) &&
-					InBound(p2) &&
-					InBound(p3) &&
-					InBound(p4)
-					);
-			}
-		}
-
-		std::array<Line, 4> Edges() const {
-			return {
-				Line(Left(), Top(), Right(), Top()),
-				Line(Right(), Top(), Right(), Bottom()),
-				Line(Right(), Bottom(), Left(), Bottom()),
-				Line(Left(), Bottom(), Left(), Top())
-			};
 		}
 
 	private:

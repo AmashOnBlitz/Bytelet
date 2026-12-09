@@ -36,7 +36,7 @@ namespace NT_GRAPHICS {
         RoundedRect(
             float x,
             float y,
-            NTGraphics::Size size,
+            NT_GRAPHICS::Size size,
             float radiusX,
             float radiusY
         ) :Rect(x, y, size),
@@ -47,7 +47,7 @@ namespace NT_GRAPHICS {
 
         RoundedRect(
             Point position,
-            NTGraphics::Size size,
+            NT_GRAPHICS::Size size,
             float radiusX,
             float radiusY
         ) :Rect(position, size),
@@ -61,10 +61,10 @@ namespace NT_GRAPHICS {
             mRadiusY = value;
         }
 
-        float RadiusX() {
+        float RadiusX() const {
             return mRadiusX;
         }
-        float RadiusY() {
+        float RadiusY() const {
             return mRadiusY;
         }
 

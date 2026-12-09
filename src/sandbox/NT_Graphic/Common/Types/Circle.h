@@ -13,14 +13,14 @@ namespace NT_GRAPHICS {
 			float x,
 			float y,
 			float radius
-		) : mPos({ x,y }), mRadius(radius) {
-
+		) : mPos({ x,y }){
+			Radius(radius);
 		}
 		Circle(
 			Point position,
 			float radius
-		) : mPos(position), mRadius(radius) {
-
+		) : mPos(position){
+			Radius(radius);
 		}
 
 		void Pos(Point position) {
