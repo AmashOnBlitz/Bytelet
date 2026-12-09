@@ -7,4 +7,5 @@
 #include <optional>
 #include <algorithm>
 #include <array>
+#include <numbers>
 #endif // !NT_PREPROCESSOR_DIRECTIVES

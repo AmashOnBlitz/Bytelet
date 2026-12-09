@@ -61,6 +61,7 @@ src/sandbox/NT_Graphic/Common/Types/Size.h
 src/sandbox/NT_Graphic/Common/Types/Rect.h
 src/sandbox/NT_Graphic/Common/Types/Line.h
 src/sandbox/NT_Graphic/Common/Types/RoundedRect.h
+src/sandbox/NT_Graphic/Common/Types/Circle.h
  "src/semantic/Type.h")
 target_include_directories(${BYTELET_CLI_NAME} PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/generated
