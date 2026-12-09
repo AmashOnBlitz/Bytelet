@@ -4,26 +4,26 @@
 namespace NT_GRAPHICS{
 	struct Point {
 		Point() = default;
-		Point(float _x, float _y) : x(_x), y(_y) {}
+		Point(float _x, float _y) : mX(_x), mY(_y) {}
 
 		void X(float _x) {
-			x = _x;
+			mX = _x;
 		}
 		void Y(float _y) {
-			y = _y;
+			mY = _y;
 		}
 
 		float X() const {
-			return x;
+			return mX;
 		}
 		float Y() const {
-			return y;
+			return mY;
 		}
 
 		bool operator==(const Point& o) const {
 			return (
-				this->x == o.x &&
-				this->y == o.y
+				this->mX == o.mX &&
+				this->mY == o.mY
 				);
 		}
 
@@ -32,7 +32,7 @@ namespace NT_GRAPHICS{
 		}
 
 	private:
-		float x = 0;
-		float y = 0;
+		float mX = 0;
+		float mY = 0;
 	};
 }

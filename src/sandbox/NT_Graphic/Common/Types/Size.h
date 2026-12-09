@@ -5,27 +5,27 @@ namespace NT_GRAPHICS{
 	struct Size {
 		Size() = default;
 		Size(float _width, float _height) :
-			width(_width), height(_height) {
+			mWidth(_width), mHeight(_height) {
 		}
 
 		void Width(float value) {
-			width = value;
+			mWidth = value;
 		}
 		void Height(float value) {
-			height = value;
+			mHeight = value;
 		}
 
 		float Width() const {
-			return width;
+			return mWidth;
 		}
 		float Height() const {
-			return height;
+			return mHeight;
 		}
 
 		bool operator==(const Size& o) const {
 			return (
-				this->height == o.height &&
-				this->width == o.width
+				this->mHeight == o.mHeight &&
+				this->mWidth == o.mWidth
 				);
 		}
 
@@ -34,7 +34,7 @@ namespace NT_GRAPHICS{
 		}
 
 	private:
-		float width = 0;
-		float height = 0;
+		float mWidth = 0;
+		float mHeight = 0;
 	};
 }
