@@ -54,6 +54,8 @@ src/semantic/FunctionTable.h
 src/semantic/FunctionTable.cpp
 src/semantic/SemanticAnalyzer.h
 src/semantic/SemanticAnalyzer.cpp
+src/sandbox/NT_Graphic/Common/Types/Color.h
+src/sandbox/NT_Graphic/NTPreprocessor.h
  "src/semantic/Type.h")
 target_include_directories(${BYTELET_CLI_NAME} PRIVATE
     ${CMAKE_CURRENT_BINARY_DIR}/generated
