@@ -6,4 +6,5 @@
 #include <cmath>
 #include <optional>
 #include <algorithm>
+#include <array>
 #endif // !NT_PREPROCESSOR_DIRECTIVES

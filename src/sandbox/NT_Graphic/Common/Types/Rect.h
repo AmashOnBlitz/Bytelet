@@ -1,10 +1,8 @@
-//TODO: Implement edge cross/intersection checks after 
-//implementing line
-
 #pragma once
 #include "../../NTPreprocessor.h"
 #include "Size.h"
 #include "Point.h"
+#include "Line.h"
 
 namespace NT_GRAPHICS {
 	
@@ -160,7 +158,7 @@ namespace NT_GRAPHICS {
 			Point p3 = { rect.Left(), rect.Bottom() };
 			Point p4 = { rect.Right(), rect.Bottom() };
 			if (checkIntersection) {
-				return (
+				if (
 					this->InBound(p1) ||
 					this->InBound(p2) ||
 					this->InBound(p3) ||
@@ -169,7 +167,20 @@ namespace NT_GRAPHICS {
 					rect.InBound({ Right(), Top() }) ||
 					rect.InBound({ Left(), Bottom() }) ||
 					rect.InBound({ Right(), Bottom() })
-					);
+					) {
+					return true;
+				}
+
+				std::array<Line, 4> edges1 = Edges();
+				std::array<Line, 4> edges2 = rect.Edges();
+				for (const Line& edge1 : edges1) {
+					for (const Line& edge2 : edges2) {
+						if (edge1.Intersects(edge2))
+							return true;
+					}
+				}
+
+				return false;
 			}
 			else {
 				return (
@@ -179,6 +190,15 @@ namespace NT_GRAPHICS {
 					InBound(p4)
 					);
 			}
+		}
+
+		std::array<Line, 4> Edges() const {
+			return {
+				Line(Left(), Top(), Right(), Top()),
+				Line(Right(), Top(), Right(), Bottom()),
+				Line(Right(), Bottom(), Left(), Bottom()),
+				Line(Left(), Bottom(), Left(), Top())
+			};
 		}
 
 	private:
