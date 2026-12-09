@@ -3,4 +3,7 @@
 #define NT_GRAPHICS NTGraphics
 #include "../../runtime/NativeRegistry.h"
 #include <cstdint>
+#include <cmath>
+#include <optional>
+#include <algorithm>
 #endif // !NT_PREPROCESSOR_DIRECTIVES

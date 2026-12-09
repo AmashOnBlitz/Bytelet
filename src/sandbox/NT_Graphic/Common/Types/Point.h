@@ -20,6 +20,22 @@ namespace NT_GRAPHICS{
 			return mY;
 		}
 
+		float DistanceFrom(const Point& point) const {
+			return (
+				std::sqrt(
+				std::pow((this->X() - point.X()), 2) +
+				std::pow((this->Y() - point.Y()), 2)
+				)
+			);
+		}
+
+		bool IsValid() const {
+			return (
+				std::isfinite(this->X()) &&
+				std::isfinite(this->Y())
+				);
+		}
+
 		bool operator==(const Point& o) const {
 			return (
 				this->mX == o.mX &&
