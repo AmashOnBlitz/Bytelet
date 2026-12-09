@@ -124,3 +124,941 @@ std::vector<std::string> SemanticAnalyzer::LibraryNames() const
 	for (const NativeConstant& c : mNatives.Constants()) names.insert(c.library);
 	return std::vector<std::string>(names.begin(), names.end());
 }
+
+void SemanticAnalyzer::Analyze(std::vector<StatementPointer>& program)
+{
+	PushScope();
+
+	DeclareImports(program);
+	DeclareTypes(program);
+	DeclareFields();
+	DeclareFunctions(program);
+	DeclareGlobals(program);
+
+}
+
+void SemanticAnalyzer::DeclareImports(std::vector<StatementPointer>& program)
+{
+	for (auto& statement : program) {
+		auto* imp = dynamic_cast<ImportStatement*>(statement.get());
+		if (!imp) continue;
+
+		if (!KnownLibrary(imp->path)) {
+			Error(imp->line, imp->column,
+				  "unknown library '" + imp->path + "'" + DidYouMean(imp->path, LibraryNames()));
+			continue;
+		}
+		mImported.insert(imp->path);
+	}
+}
+
+void SemanticAnalyzer::DeclareTypes(std::vector<StatementPointer>& program)
+{
+	for (auto& statement : program) {
+		auto* decl = dynamic_cast<TypeDeclStatement*>(statement.get());
+		if (!decl) continue;
+
+		const Type* type = mTypes.DeclareUser(decl->name, decl->isClass);
+		if (!type) {
+			Error(decl->line, decl->column, "'" + decl->name + "' is already a type name");
+			continue;
+		}
+		mDeclaredTypes.push_back({ decl, type });
+	}
+}
+
+void SemanticAnalyzer::DeclareFields()
+{
+	for (auto& entry : mDeclaredTypes) {
+		TypeDeclStatement* decl = entry.first;
+		const Type* type = entry.second;
+
+		std::set<std::string> seen;
+		for (Field& field : decl->fields) {
+			const Type* fieldType = ResolveType(field.typeName, field.line, field.column, false);
+
+			if (!seen.insert(field.name).second) {
+				Error(field.line, field.column,
+					  "'" + decl->name + "' already has a field called '" + field.name + "'");
+				continue;
+			}
+
+			mTypes.AddField(type, field.name, fieldType, field.isMutable, field.isPrivate);
+		}
+	}
+
+	// second loop, because now every field type is known:
+	// a struct cannot hold itself by value (it would be infinitely big)
+	for (auto& entry : mDeclaredTypes) {
+		const Type* type = entry.second;
+		if (type->kind != TypeKind::Struct) continue;
+
+		for (const FieldInfo& field : type->fields) {
+			if (ContainsByValue(field.type, type)) {
+				Error(entry.first->line, entry.first->column,
+					  "struct '" + type->name + "' contains itself through field '" + field.name
+					  + "'; use a class for that");
+				break;
+			}
+		}
+	}
+
+	for (auto& entry : mDeclaredTypes) {
+		TypeDeclStatement* decl = entry.first;
+		const Type* type = entry.second;
+
+		for (Field& field : decl->fields) {
+			if (!field.init) continue;
+
+			const Type* fieldType = ResolveType(field.typeName, field.line, field.column, false);
+			if (IsError(fieldType)) continue;
+
+			const Type* initType = CheckExpr(field.init, fieldType);
+			if (IsError(initType)) continue;
+
+			if (!Coerce(field.init, fieldType)) {
+				Error(field.init->line, field.init->column,
+					  "field '" + field.name + "' of '" + type->name + "' is " + fieldType->name
+					  + ", but its default value is " + initType->name + ConversionHint(initType, fieldType));
+			}
+		}
+	}
+}
+
+bool SemanticAnalyzer::ContainsByValue(const Type* outer, const Type* wanted, int depth) const
+{
+	if (outer == wanted) return true;
+	if (outer->kind != TypeKind::Struct) return false;
+	if (depth > 50) return false;
+
+	for (const FieldInfo& field : outer->fields) {
+		if (ContainsByValue(field.type, wanted, depth + 1)) return true;
+	}
+	return false;
+}
+
+void SemanticAnalyzer::DeclareFunctions(std::vector<StatementPointer>& program)
+{
+	for (auto& statement : program) {
+		auto* function = dynamic_cast<FunctionStatement*>(statement.get());
+		if (function) DeclareFunction(*function);
+	}
+}
+
+void SemanticAnalyzer::DeclareFunction(FunctionStatement& function)
+{
+	if (function.isNative && !mAllowNative) {
+		Error(function.line, function.column,
+			  "'native fn' is only allowed in std libraries, not in your own code");
+		return;
+	}
+
+	std::vector<const Type*> params;
+	std::set<std::string> paramNames;
+	bool ok = true;
+
+	for (const Parameter& param : function.params) {
+		const Type* type = ResolveType(param.typeName, function.line, function.column, false);
+		if (IsError(type)) ok = false;
+		if (!paramNames.insert(param.name).second) {
+			Error(function.line, function.column,
+				  "parameter '" + param.name + "' is declared twice in '" + function.name + "'");
+			ok = false;
+		}
+		params.push_back(type);
+	}
+	const Type* returnType = ResolveType(function.returnType, function.line, function.column, true);
+	if (IsError(returnType)) ok = false;
+	if (!ok) return;
+
+	const Type* sameName = mTypes.Find(function.name);
+	if (sameName && sameName->IsUserType()) {
+		Error(function.line, function.column,
+			  "'" + function.name + "' is already the name of a type");
+		return;
+	}
+
+	if (function.name.rfind("operator", 0) == 0) {
+		if (!CheckOperatorDecl(function, params, returnType)) return;
+	}
+
+	if (function.name == "main") {
+		for (const FunctionSymbol* other : mFunctions.FindByName("main")) {
+			if (other->library.empty()) {
+				Error(function.line, function.column,
+					  "main cannot be overloaded (the first main is on line " + std::to_string(other->line) + ")");
+				return;
+			}
+		}
+		if (returnType != mTypes.Void() && returnType != mTypes.Int()) {
+			Error(function.line, function.column, "main must return Void or Int");
+			return;
+		}
+		if (!params.empty()) {
+			Error(function.line, function.column, "main takes no parameters");
+			return;
+		}
+	}
+
+	FunctionSymbol symbol;
+	symbol.name = function.name;
+	symbol.params = params;
+	symbol.returnType = returnType;
+	symbol.decl = &function;
+	symbol.isPrivate = function.isPrivate;
+	symbol.line = function.line;
+	symbol.column = function.column;
+
+	FunctionSymbol* added = mFunctions.Add(symbol);
+	if (!added) {
+		const FunctionSymbol* first = mFunctions.FindExact("", function.name, params);
+		std::string where = first ? " (first defined on line " + std::to_string(first->line) + ")" : "";
+		Error(function.line, function.column,
+			  "'" + SignatureOf(symbol) + "' is already defined" + where);
+		return;
+	}
+	function.symbol = added;
+}
+
+bool SemanticAnalyzer::CheckOperatorDecl(
+	FunctionStatement& function,
+	const std::vector<const Type*>& params,
+	const Type* returnType)
+{
+	const std::string op = function.name.substr(8);
+
+	const bool unaryMinus = (op == "-" && params.size() == 1);
+	const std::size_t wanted = unaryMinus ? 1 : 2;
+	if (params.size() != wanted) {
+		Error(function.line, function.column,
+			  "operator" + op + " takes " + std::to_string(wanted) + " parameter(s)");
+		return false;
+	}
+
+	bool hasUserType = false;
+	for (const Type* param : params)
+		if (param->IsUserType()) hasUserType = true;
+
+	if (!hasUserType) {
+		Error(function.line, function.column,
+			  "at least one parameter of operator" + op + " must be a struct or class (Int + Int can't be redefined)");
+		return false;
+	}
+
+	const bool mustBeBool = (op == "==" || op == "<" || op == ">" || op == "<=" || op == ">=");
+	if (mustBeBool && returnType != mTypes.Bool()) {
+		Error(function.line, function.column, "operator" + op + " must return Bool");
+		return false;
+	}
+	return true;
+}
+
+void SemanticAnalyzer::DeclareGlobals(std::vector<StatementPointer>& program)
+{
+	for (auto& statement : program) {
+		auto* decl = dynamic_cast<VarDeclStatement*>(statement.get());
+		if (!decl) continue;
+
+		if (!decl->init)
+			Error(decl->line, decl->column, "global '" + decl->name + "' needs an initializer");
+
+		CheckVarDecl(*decl, SymbolKind::Global);
+	}
+}
+
+const Type* SemanticAnalyzer::ResolveType(const std::string& name, int line, int column, bool allowVoid)
+{
+	if (name == "Void") {
+		if (allowVoid) return mTypes.Void();
+		Error(line, column, "Void can only be used as a return type");
+		return mTypes.Error();
+	}
+	if (name.rfind("Void[", 0) == 0) {
+		Error(line, column, "arrays of Void are not allowed");
+		return mTypes.Error();
+	}
+
+	const Type* type = mTypes.Find(name);
+	if (type) return type;
+
+	const std::string baseName = name.substr(0, name.find('['));
+	std::string message = "unknown type '" + baseName + "'";
+
+	std::string capitalized = baseName;
+	if (!capitalized.empty())
+		capitalized[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(capitalized[0])));
+	if (capitalized != baseName && mTypes.Find(capitalized))
+		message += "; did you mean '" + capitalized + "'?";
+
+	Error(line, column, message);
+	return mTypes.Error();
+}
+
+void SemanticAnalyzer::CheckVarDecl(VarDeclStatement& decl, SymbolKind kind)
+{
+	const Type* declared = nullptr;
+	if (!decl.typeName.empty())
+		declared = ResolveType(decl.typeName, decl.line, decl.column, false);
+
+	const Type* type = declared;
+
+	if (decl.init) {
+		const Type* initType = CheckExpr(decl.init, declared);
+
+		if (declared) {
+			if (!IsError(declared) && !IsError(initType) && !Coerce(decl.init, declared)) {
+				Error(decl.init->line, decl.init->column,
+					  "cannot initialize '" + decl.name + "' (" + declared->name + ") with a value of type "
+					  + initType->name + ConversionHint(initType, declared));
+			}
+		}
+		else {
+			type = initType;
+			if (initType == mTypes.Void()) {
+				Error(decl.init->line, decl.init->column,
+					  "cannot initialize '" + decl.name + "' with a Void value");
+				type = mTypes.Error();
+			}
+		}
+	}
+
+	if (!type) type = mTypes.Error();
+	decl.resolvedType = type;
+
+	// declared AFTER the init is checked so var x =x; can't see itself
+	Symbol symbol{ kind, decl.name, type, decl.isMutable, decl.line, decl.column, mNextSymbolId++ };
+	if (!Current().Declare(symbol)) {
+		const Symbol* first = Current().LookupLocal(decl.name);
+		Error(decl.line, decl.column,
+			  "'" + decl.name + "' is already declared in this scope (line " + std::to_string(first->line) + ")");
+	}
+	decl.symbolId = symbol.id;
+}
+
+const Type* SemanticAnalyzer::CheckExpr(ExpressionPointer& slot, const Type* expected)
+{
+	Expression& e = *slot;
+	const Type* result = mTypes.Error();
+
+	if (dynamic_cast<IntExpr*>(&e))
+		result = mTypes.Int();
+	else if (dynamic_cast<FloatExpr*>(&e))
+		result = mTypes.Float();
+	else if (dynamic_cast<BoolExpr*>(&e))
+		result = mTypes.Bool();
+	else if (dynamic_cast<StringExpr*>(&e))
+		result = mTypes.String();
+	else if (auto* ident = dynamic_cast<IdentExpr*>(&e))
+		result = CheckIdent(*ident);
+	else if (auto* unary = dynamic_cast<UnaryExpr*>(&e))
+		result = CheckUnary(*unary);
+	else if (auto* binary = dynamic_cast<BinaryExpr*>(&e))
+		result = CheckBinary(*binary);
+	else if (auto* call = dynamic_cast<CallExpr*>(&e))
+		result = CheckCall(*call);
+	else if (auto* index = dynamic_cast<IndexExpr*>(&e))
+		result = CheckIndex(*index);
+	else if (auto* array = dynamic_cast<ArrayExpr*>(&e))
+		result = CheckArray(*array, expected);
+	else if (auto* member = dynamic_cast<MemberExpr*>(&e))
+		result = CheckMember(*member);
+	else if (auto* cast = dynamic_cast<CastExpr*>(&e))
+		result = CheckCast(*cast);
+	else if (auto* interp = dynamic_cast<InterpolatedExpr*>(&e))
+		result = CheckInterpolated(*interp);
+
+	e.type = result;
+	return result;
+}
+
+const Type* SemanticAnalyzer::CheckIdent(IdentExpr& ident)
+{
+	const Symbol* symbol = Current().Lookup(ident.name);
+	if (symbol) {
+		ident.symbolId = symbol->id;
+		ident.isGlobal = (symbol->kind == SymbolKind::Global);
+		return symbol->type;
+	}
+
+	std::vector<const NativeConstant*> found;
+	for (const std::string& library : mImported) {
+		const NativeConstant* constant = mNatives.FindConstant(library, ident.name);
+		if (constant) found.push_back(constant);
+	}
+	if (found.size() == 1) {
+		ident.constant = found[0];
+		return found[0]->type;
+	}
+	if (found.size() > 1) {
+		Error(ident.line, ident.column,
+			  "'" + ident.name + "' exists in more than one library; write " + found[0]->library
+			  + "." + ident.name + " or " + found[1]->library + "." + ident.name);
+		return mTypes.Error();
+	}
+
+	const NativeConstant* hidden = mNatives.FindConstant(ident.name);
+	if (hidden) {
+		Error(ident.line, ident.column,
+			  "'" + ident.name + "' is in library '" + hidden->library + "'; add: import \"" + hidden->library + "\";");
+		return mTypes.Error();
+	}
+	if (!mFunctions.FindByName(ident.name).empty()) {
+		Error(ident.line, ident.column,
+			  "'" + ident.name + "' is a function; call it like " + ident.name + "(...)");
+		return mTypes.Error();
+	}
+	const Type* asType = mTypes.Find(ident.name);
+	if (asType && asType->IsUserType()) {
+		Error(ident.line, ident.column,
+			  "'" + ident.name + "' is a type, not a value; build one with " + ident.name + "(...)");
+		return mTypes.Error();
+	}
+
+	std::vector<std::string> options;
+	for (Scope* scope = &Current(); scope != nullptr; scope = scope->Parent()) {
+		std::vector<std::string> names = scope->Names();
+		options.insert(options.end(), names.begin(), names.end());
+	}
+	Error(ident.line, ident.column, "unknown name '" + ident.name + "'" + DidYouMean(ident.name, options));
+	return mTypes.Error();
+}
+
+const Type* SemanticAnalyzer::CheckUnary(UnaryExpr& unary)
+{
+	const Type* operand = CheckExpr(unary.operand);
+	if (IsError(operand)) return mTypes.Error();
+
+	if (unary.op == "not") {
+		if (operand == mTypes.Bool()) return mTypes.Bool();
+		Error(unary.line, unary.column, "'not' needs a Bool, but this is " + operand->name);
+		return mTypes.Error();
+	}
+
+	if (operand->IsNumeric()) return operand;
+
+	if (operand->IsUserType()) {
+		const FunctionSymbol* function = FindOperator("operator-", { operand });
+		if (function) {
+			unary.userOperator = function;
+			return function->returnType;
+		}
+		Error(unary.line, unary.column,
+			  "unary '-' is not defined for " + operand->name
+			  + "; you can add: fn operator-(a: " + operand->name + ") -> " + operand->name);
+		return mTypes.Error();
+	}
+
+	Error(unary.line, unary.column, "unary '-' cannot be applied to " + operand->name);
+	return mTypes.Error();
+}
+
+const Type* SemanticAnalyzer::BinaryResult(const std::string& op, const Type* left, const Type* right) const
+{
+	const bool bothNumeric = left->IsNumeric() && right->IsNumeric();
+	const bool sameBasic = (left == right) &&
+		(left->kind == TypeKind::Int || left->kind == TypeKind::Float ||
+		 left->kind == TypeKind::Bool || left->kind == TypeKind::String);
+
+	if (op == "and" || op == "or") {
+		if (left == mTypes.Bool() && right == mTypes.Bool()) return mTypes.Bool();
+		return nullptr;
+	}
+
+	if (op == "+") {
+		if (left == mTypes.String() && right == mTypes.String()) return mTypes.String();
+		if (bothNumeric) return (left == mTypes.Float() || right == mTypes.Float()) ? mTypes.Float() : mTypes.Int();
+		return nullptr;
+	}
+	if (op == "-" || op == "*" || op == "/") {
+		if (bothNumeric) return (left == mTypes.Float() || right == mTypes.Float()) ? mTypes.Float() : mTypes.Int();
+		return nullptr;
+	}
+	if (op == "%") {
+		if (left == mTypes.Int() && right == mTypes.Int()) return mTypes.Int();
+		return nullptr;
+	}
+
+	if (op == "<" || op == "<=" || op == ">" || op == ">=") {
+		if (bothNumeric) return mTypes.Bool();
+		return nullptr;
+	}
+	if (op == "==" || op == "!=") {
+		if (bothNumeric || sameBasic) return mTypes.Bool();
+		return nullptr;
+	}
+	return nullptr;
+}
+
+const Type* SemanticAnalyzer::CheckBinary(BinaryExpr& binary)
+{
+	const Type* left = CheckExpr(binary.left);
+	const Type* right = CheckExpr(binary.right);
+	if (IsError(left) || IsError(right)) return mTypes.Error();
+
+	if (left == mTypes.Void() || right == mTypes.Void()) {
+		Error(binary.line, binary.column, "a Void value can't be used with '" + binary.op + "'");
+		return mTypes.Error();
+	}
+
+	const bool logic = (binary.op == "and" || binary.op == "or");
+	if (!logic && (left->IsUserType() || right->IsUserType()))
+		return CheckUserOperator(binary, left, right);
+
+	const Type* result = BinaryResult(binary.op, left, right);
+	if (!result) {
+		std::string message = "operator '" + binary.op + "' cannot be applied to "
+			+ left->name + " and " + right->name;
+
+		if (binary.op == "+" && (left == mTypes.String() || right == mTypes.String()))
+			message += "; to put a value inside text use \"${x}\"";
+		else if (binary.op == "%" && (left == mTypes.Float() || right == mTypes.Float()))
+			message += "; % only works on Int (math.fmod is the Float version)";
+		else if (logic)
+			message = "'" + binary.op + "' needs two Bool values, but this is " + left->name + " and " + right->name;
+
+		Error(binary.line, binary.column, message);
+		return mTypes.Error();
+	}
+
+	if (left == mTypes.Int() && right == mTypes.Float())
+		Widen(binary.left);
+	else if (left == mTypes.Float() && right == mTypes.Int())
+		Widen(binary.right);
+
+	return result;
+}
+
+const Type* SemanticAnalyzer::CheckUserOperator(BinaryExpr& binary, const Type* left, const Type* right)
+{
+	bool negated = false;
+	std::string name = "operator" + binary.op;
+	if (binary.op == "!=") {
+		name = "operator==";
+		negated = true;
+	}
+
+	const FunctionSymbol* function = FindOperator(name, { left, right });
+	if (!function) {
+		Error(binary.line, binary.column,
+			  "operator '" + binary.op + "' is not defined for " + left->name + " and " + right->name
+			  + "; you can add: fn " + name + "(a: " + left->name + ", b: " + right->name + ")");
+		return mTypes.Error();
+	}
+
+	Coerce(binary.left, function->params[0]);
+	Coerce(binary.right, function->params[1]);
+	binary.userOperator = function;
+	binary.negated = negated;
+	return negated ? mTypes.Bool() : function->returnType;
+}
+
+const FunctionSymbol* SemanticAnalyzer::FindOperator(const std::string& name, const std::vector<const Type*>& args)
+{
+	std::vector<const FunctionSymbol*> pool;
+	for (const FunctionSymbol* function : mFunctions.FindByName(name)) {
+		if (function->library.empty()) pool.push_back(function);
+	}
+
+	ResolveResult result = ResolveCall(pool, args);
+	if (result.status == ResolveStatus::Found) return result.function;
+	return nullptr;
+}
+
+std::vector<const FunctionSymbol*> SemanticAnalyzer::VisibleFunctions(
+	const std::string& name, const std::string& library) const
+{
+	std::vector<const FunctionSymbol*> pool;
+	for (const FunctionSymbol* function : mFunctions.FindByName(name)) {
+		if (function->isMethod) continue;
+
+		if (!library.empty()) {
+			if (function->library == library) pool.push_back(function);
+		}
+		else if (function->library.empty() || mImported.contains(function->library)) {
+			pool.push_back(function);
+		}
+	}
+	return pool;
+}
+
+const Type* SemanticAnalyzer::CheckCall(CallExpr& call)
+{
+	std::vector<const Type*> argTypes;
+	bool argsOk = true;
+	for (auto& arg : call.args) {
+		const Type* type = CheckExpr(arg);
+		if (IsError(type)) {
+			argsOk = false;
+		}
+		else if (type == mTypes.Void()) {
+			Error(arg->line, arg->column, "a Void value can't be passed as an argument");
+			argsOk = false;
+		}
+		argTypes.push_back(type);
+	}
+
+	if (!call.typeArgs.empty()) {
+		Error(call.line, call.column, "generic calls like ask<Int>(...) are not supported yet");
+		return mTypes.Error();
+	}
+
+	if (auto* ident = dynamic_cast<IdentExpr*>(call.callee.get()))
+		return CallByName(call, ident->name, "", argTypes, argsOk);
+
+	if (auto* member = dynamic_cast<MemberExpr*>(call.callee.get())) {
+		auto* left = dynamic_cast<IdentExpr*>(member->object.get());
+		if (left && !Current().Lookup(left->name) && KnownLibrary(left->name)) {
+			if (!mImported.contains(left->name)) {
+				Error(left->line, left->column,
+					  "library '" + left->name + "' is not imported; add: import \"" + left->name + "\";");
+				return mTypes.Error();
+			}
+			return CallByName(call, member->name, left->name, argTypes, argsOk);
+		}
+
+		Error(call.line, call.column, "method calls are not supported yet");
+		return mTypes.Error();
+	}
+
+	Error(call.line, call.column, "this expression cannot be called");
+	return mTypes.Error();
+}
+
+const Type* SemanticAnalyzer::CallByName(
+	CallExpr& call,
+	const std::string& name,
+	const std::string& library,
+	const std::vector<const Type*>& argTypes,
+	bool argsOk)
+{
+	if (library.empty()) {
+		const Type* asType = mTypes.Find(name);
+		if (asType && asType->IsUserType())
+			return CheckConstructor(call, asType, argsOk);
+	}
+
+	std::vector<const FunctionSymbol*> pool = VisibleFunctions(name, library);
+
+	if (pool.empty()) {
+		if (!library.empty()) {
+			std::vector<std::string> options;
+			for (const NativeFunction& f : mNatives.Functions())
+				if (f.library == library) options.push_back(f.name);
+			Error(call.line, call.column,
+				  "library '" + library + "' has no function '" + name + "'" + DidYouMean(name, options));
+			return mTypes.Error();
+		}
+
+		for (const FunctionSymbol* function : mFunctions.FindByName(name)) {
+			if (!function->library.empty() && !function->isMethod) {
+				Error(call.line, call.column,
+					  "'" + name + "' is in library '" + function->library
+					  + "'; add: import \"" + function->library + "\";");
+				return mTypes.Error();
+			}
+		}
+
+		const Symbol* variable = Current().Lookup(name);
+		if (variable) {
+			Error(call.line, call.column,
+				  "'" + name + "' is a " + variable->type->name + " variable, not a function");
+			return mTypes.Error();
+		}
+
+		Error(call.line, call.column, "unknown function '" + name + "'" + DidYouMean(name, mFunctions.Names()));
+		return mTypes.Error();
+	}
+
+	if (!argsOk) return mTypes.Error();
+
+	ResolveResult result = ResolveCall(pool, argTypes);
+
+	if (result.status == ResolveStatus::NoMatch) {
+		std::string message = "no overload of '" + name + "' matches (" + TypeList(argTypes) + "); candidates: ";
+		for (std::size_t i = 0; i < pool.size(); i++) {
+			if (i > 0) message += ", ";
+			message += SignatureOf(*pool[i]);
+		}
+		Error(call.line, call.column, message);
+		return mTypes.Error();
+	}
+
+	if (result.status == ResolveStatus::Ambiguous) {
+		std::string message = "call to '" + name + "' (" + TypeList(argTypes) + ") is ambiguous; it fits: ";
+		for (std::size_t i = 0; i < result.tied.size(); i++) {
+			if (i > 0) message += ", ";
+			message += SignatureOf(*result.tied[i]);
+		}
+		Error(call.line, call.column, message);
+		return mTypes.Error();
+	}
+
+	const FunctionSymbol* function = result.function;
+	for (std::size_t i = 0; i < call.args.size(); i++)
+		Coerce(call.args[i], function->params[i]);
+
+	call.target = function;
+	return function->returnType;
+}
+
+const Type* SemanticAnalyzer::CheckConstructor(CallExpr& call, const Type* type, bool argsOk)
+{
+	if (type->kind == TypeKind::Class) {
+		Error(call.line, call.column, "class constructors are not supported yet");
+		return mTypes.Error();
+	}
+
+	call.constructs = type;
+	if (!argsOk) return type;
+
+	if (call.args.size() != type->fields.size()) {
+		Error(call.line, call.column,
+			  "'" + type->name + "' needs " + std::to_string(type->fields.size())
+			  + " value(s), one per field, but got " + std::to_string(call.args.size()));
+		return type;
+	}
+
+	for (std::size_t i = 0; i < call.args.size(); i++) {
+		const Type* fieldType = type->fields[i].type;
+		const Type* argType = call.args[i]->type;
+		if (IsError(fieldType)) continue;
+
+		if (!Coerce(call.args[i], fieldType)) {
+			Error(call.args[i]->line, call.args[i]->column,
+				  "field '" + type->fields[i].name + "' of '" + type->name + "' is " + fieldType->name
+				  + ", but this value is " + argType->name + ConversionHint(argType, fieldType));
+		}
+	}
+	return type;
+}
+
+const Type* SemanticAnalyzer::CheckIndex(IndexExpr& index)
+{
+	const Type* objectType = CheckExpr(index.object);
+	const Type* indexType = CheckExpr(index.index);
+	if (IsError(objectType) || IsError(indexType)) return mTypes.Error();
+
+	if (objectType->kind == TypeKind::Array) {
+		if (indexType != mTypes.Int()) {
+			Error(index.index->line, index.index->column,
+				  "an array index must be Int, but this is " + indexType->name);
+		}
+		return objectType->element;
+	}
+
+	if (objectType->IsUserType()) {
+		const FunctionSymbol* function = FindOperator("operator[]", { objectType, indexType });
+		if (function) {
+			Coerce(index.object, function->params[0]);
+			Coerce(index.index, function->params[1]);
+			index.userOperator = function;
+			return function->returnType;
+		}
+		Error(index.line, index.column,
+			  "'" + objectType->name + "' has no operator[]; you can add: fn operator[](v: "
+			  + objectType->name + ", i: Int) -> ...");
+		return mTypes.Error();
+	}
+
+	Error(index.line, index.column, "a value of type " + objectType->name + " cannot be indexed");
+	return mTypes.Error();
+}
+
+const Type* SemanticAnalyzer::CheckArray(ArrayExpr& array, const Type* expected)
+{
+	if (expected && expected->kind == TypeKind::Array) {
+		for (auto& element : array.elements) {
+			const Type* type = CheckExpr(element, expected->element);
+			if (IsError(type)) continue;
+
+			if (!Coerce(element, expected->element)) {
+				Error(element->line, element->column,
+					  "an array of " + expected->element->name + " cannot hold a value of type " + type->name
+					  + ConversionHint(type, expected->element));
+			}
+		}
+		return expected;
+	}
+
+	if (array.elements.empty()) {
+		Error(array.line, array.column,
+			  "cannot infer the element type of []; write the type: var a: Int[] = [];");
+		return mTypes.Error();
+	}
+
+	const Type* elementType = nullptr;
+	bool bad = false;
+
+	for (auto& element : array.elements) {
+		const Type* type = CheckExpr(element);
+		if (IsError(type)) {
+			bad = true;
+			continue;
+		}
+		if (type == mTypes.Void()) {
+			Error(element->line, element->column, "a Void value can't be an array element");
+			bad = true;
+			continue;
+		}
+
+		if (!elementType)
+			elementType = type;
+		else if (type == elementType)
+			continue;
+		else if (type->IsNumeric() && elementType->IsNumeric())
+			elementType = mTypes.Float();
+		else {
+			Error(element->line, element->column,
+				  "array elements must all have the same type: expected " + elementType->name
+				  + ", but this is " + type->name);
+			bad = true;
+		}
+	}
+
+	if (bad || !elementType) return mTypes.Error();
+
+	for (auto& element : array.elements)
+		Coerce(element, elementType);
+
+	return mTypes.ArrayOf(elementType);
+}
+
+const Type* SemanticAnalyzer::CheckMember(MemberExpr& member)
+{
+	auto* left = dynamic_cast<IdentExpr*>(member.object.get());
+	if (left && !Current().Lookup(left->name) && KnownLibrary(left->name)) {
+		if (!mImported.contains(left->name)) {
+			Error(left->line, left->column,
+				  "library '" + left->name + "' is not imported; add: import \"" + left->name + "\";");
+			return mTypes.Error();
+		}
+
+		const NativeConstant* constant = mNatives.FindConstant(left->name, member.name);
+		if (constant) {
+			member.constant = constant;
+			member.isLibraryAccess = true;
+			return constant->type;
+		}
+
+		if (!mNatives.FindByLibrary(left->name, member.name).empty())
+			Error(member.line, member.column,
+				  "'" + member.name + "' is a function; call it like " + left->name + "." + member.name + "(...)");
+		else {
+			std::vector<std::string> options;
+			for (const NativeConstant& c : mNatives.Constants())
+				if (c.library == left->name) options.push_back(c.name);
+			Error(member.line, member.column,
+				  "library '" + left->name + "' has no constant '" + member.name + "'" + DidYouMean(member.name, options));
+		}
+		return mTypes.Error();
+	}
+
+	const Type* objectType = CheckExpr(member.object);
+	if (IsError(objectType)) return mTypes.Error();
+
+	if (objectType->IsUserType()) {
+		for (std::size_t i = 0; i < objectType->fields.size(); i++) {
+			const FieldInfo& field = objectType->fields[i];
+			if (field.name != member.name) continue;
+
+			if (field.isPrivate && mCurrentType != objectType) {
+				Error(member.line, member.column,
+					  "field '" + member.name + "' of '" + objectType->name + "' is private");
+				return mTypes.Error();
+			}
+			member.fieldIndex = static_cast<int>(i);
+			return field.type;
+		}
+
+		std::vector<std::string> options;
+		for (const FieldInfo& field : objectType->fields) options.push_back(field.name);
+		Error(member.line, member.column,
+			  "'" + objectType->name + "' has no field '" + member.name + "'" + DidYouMean(member.name, options));
+		return mTypes.Error();
+	}
+
+	Error(member.line, member.column, "a value of type " + objectType->name + " has no members");
+	return mTypes.Error();
+}
+
+const Type* SemanticAnalyzer::CheckCast(CastExpr& cast)
+{
+	const Type* target = ResolveType(cast.typeName, cast.line, cast.column, false);
+	const Type* source = CheckExpr(cast.expr);
+	if (IsError(target) || IsError(source)) return mTypes.Error();
+
+	if (source == target) return target;
+	if (source->IsNumeric() && target->IsNumeric()) return target;
+
+	std::string message = "cannot cast " + source->name + " to " + target->name;
+	if (source == mTypes.String() && target->IsNumeric())
+		message += "; use parseInt(...) or parseFloat(...) to read a number from text";
+	else if (target == mTypes.String())
+		message += "; use \"${x}\" or toString(x) to turn it into text";
+	else if (source == mTypes.Bool() || target == mTypes.Bool())
+		message += "; Bool never converts to or from numbers";
+
+	Error(cast.line, cast.column, message);
+	return mTypes.Error();
+}
+
+const Type* SemanticAnalyzer::CheckInterpolated(InterpolatedExpr& interp)
+{
+	interp.converters.assign(interp.exprs.size(), nullptr);
+
+	for (std::size_t i = 0; i < interp.exprs.size(); i++) {
+		const Type* type = CheckExpr(interp.exprs[i]);
+		if (IsError(type)) continue;
+
+		if (type == mTypes.Int() || type == mTypes.Float() ||
+			type == mTypes.Bool() || type == mTypes.String())
+			continue;
+
+		Expression& inner = *interp.exprs[i];
+
+		if (type == mTypes.Void()) {
+			Error(inner.line, inner.column, "a Void value can't go inside a string");
+			continue;
+		}
+
+		if (type->IsUserType()) {
+			std::vector<const FunctionSymbol*> pool = VisibleFunctions("toString", "");
+			ResolveResult result = ResolveCall(pool, { type });
+			if (result.status == ResolveStatus::Found && result.function->returnType == mTypes.String()) {
+				interp.converters[i] = result.function;
+				continue;
+			}
+			Error(inner.line, inner.column,
+				  "'" + type->name + "' can't go inside a string yet; write: fn toString(x: "
+				  + type->name + ") -> String");
+			continue;
+		}
+
+		Error(inner.line, inner.column,
+			  "a value of type " + type->name + " can't go inside a string directly");
+	}
+	return mTypes.String();
+}
+
+bool SemanticAnalyzer::Coerce(ExpressionPointer& slot, const Type* wanted)
+{
+	const Type* have = slot->type;
+	if (have == wanted) return true;
+
+	if (have == mTypes.Int() && wanted == mTypes.Float()) {
+		Widen(slot);
+		return true;
+	}
+	return false;
+}
+
+void SemanticAnalyzer::Widen(ExpressionPointer& slot)
+{
+	const int line = slot->line;
+	const int column = slot->column;
+
+	auto cast = std::make_unique<CastExpr>(std::move(slot), "Float", line, column);
+	cast->type = mTypes.Float();
+	cast->isImplicit = true;
+	slot = std::move(cast);
+}

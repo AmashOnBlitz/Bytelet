@@ -47,7 +47,8 @@ public:
 	const FunctionSymbol* FindExact(
 		const std::string& library,
 		const std::string& name,
-		const std::vector<const Type*>& params) const;
+		const std::vector<const Type*>& params
+	) const;
 
 	std::vector<std::string> Names() const;
 

@@ -22,17 +22,94 @@ public:
 		const std::string& file
 	);
 
+	void Analyze(std::vector<StatementPointer>& program);
+
 private:
 	void Error(int line, int column, const std::string& message);
-	bool IsError(const Type* type) const { return type == mTypes.Error(); }
+	bool IsError(const Type* type) const {
+		return type == mTypes.Error(); 
+	}
 	std::string TypeList(const std::vector<const Type*>& types) const;
 	std::string ConversionHint(const Type* from, const Type* to) const;
+
 	void PushScope();
 	void PopScope();
 	Scope& Current();
 
 	bool KnownLibrary(const std::string& name) const;
 	std::vector<std::string> LibraryNames() const;
+
+	void DeclareImports(std::vector<StatementPointer>& program);
+	void DeclareTypes(std::vector<StatementPointer>& program);
+	void DeclareFields();
+	void DeclareFunctions(std::vector<StatementPointer>& program);
+	void DeclareFunction(FunctionStatement& function);
+	bool CheckOperatorDecl(
+		FunctionStatement& function,
+		const std::vector<const Type*>& params,
+		const Type* returnType
+	);
+	void DeclareGlobals(std::vector<StatementPointer>& program);
+	bool ContainsByValue(
+		const Type* outer,
+		const Type* wanted,
+		int depth = 0
+	) const;
+
+	const Type* ResolveType(
+		const std::string& name,
+		int line,
+		int column,
+		bool allowVoid
+	);
+	void CheckVarDecl(VarDeclStatement& decl, SymbolKind kind);
+
+	const Type* CheckExpr(
+		ExpressionPointer& slot,
+		const Type* expected = nullptr
+	);
+	const Type* CheckIdent(IdentExpr& ident);
+	const Type* CheckUnary(UnaryExpr& unary);
+	const Type* CheckBinary(BinaryExpr& binary);
+	const Type* CheckUserOperator(
+		BinaryExpr& binary,
+		const Type* left,
+		const Type* right
+	);
+	const Type* CheckCall(CallExpr& call);
+	const Type* CallByName(
+		CallExpr& call,
+		const std::string& name,
+		const std::string& library,
+		const std::vector<const Type*>& argTypes,
+		bool argsOk
+	);
+	const Type* CheckConstructor(
+		CallExpr& call,
+		const Type* type,
+		bool argsOk);
+	const Type* CheckIndex(IndexExpr& index);
+	const Type* CheckArray(ArrayExpr& array, const Type* expected);
+	const Type* CheckMember(MemberExpr& member);
+	const Type* CheckCast(CastExpr& cast);
+	const Type* CheckInterpolated(InterpolatedExpr& interp);
+
+	const Type* BinaryResult(
+		const std::string& op,
+		const Type* left,
+		const Type* right
+	) const;
+	const FunctionSymbol* FindOperator(
+		const std::string& name,
+		const std::vector<const Type*>& args
+	);
+	std::vector<const FunctionSymbol*> VisibleFunctions(
+		const std::string& name,
+		const std::string& library
+	) const;
+
+	bool Coerce(ExpressionPointer& slot, const Type* wanted);
+	void Widen(ExpressionPointer& slot);
 
 private:
 	TypeTable& mTypes;
