@@ -304,6 +304,7 @@ public:
 struct Parameter {
 	std::string name;
 	std::string typeName;
+	int symbolId = -1;
 };
 
 class FunctionStatement : public Statement {
@@ -314,6 +315,7 @@ public:
 	StatementPointer body;
 	bool isNative;
 	bool isPrivate = false;
+	int selfId = -1;
 	const FunctionSymbol* symbol = nullptr;
 	FunctionStatement(
 		std::string n,
@@ -359,6 +361,7 @@ public:
 class ForRange : public Statement {
 public:
 	std::string name;
+	int symbolId = -1;
 	ExpressionPointer start;
 	ExpressionPointer end;
 	StatementPointer body;
