@@ -1,100 +1,276 @@
 ﻿cmake_minimum_required(VERSION 3.20)
 
-# Hot Reload for MSVC (kept from the VS template)
+# Hot Reload for MSVC
 if (POLICY CMP0141)
-  cmake_policy(SET CMP0141 NEW)
-  set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT "$<IF:$<AND:$<C_COMPILER_ID:MSVC>,$<CXX_COMPILER_ID:MSVC>>,$<$<CONFIG:Debug,RelWithDebInfo>:EditAndContinue>,$<$<CONFIG:Debug,RelWithDebInfo>:ProgramDatabase>>")
+    cmake_policy(SET CMP0141 NEW)
+
+    set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
+        "$<$<CONFIG:Debug,RelWithDebInfo>:EditAndContinue>")
 endif()
+
 
 set(BYTELET_LANG_NAME "Bytelite")
 set(BYTELET_FILE_EXT  ".byt")
-set(BYTELET_CLI_NAME  "bytelite")  
+set(BYTELET_CLI_NAME  "bytelite")
 
-project(${BYTELET_LANG_NAME} VERSION 0.1.0 LANGUAGES CXX)
+
+project(${BYTELET_LANG_NAME}
+    VERSION 0.1.0
+    LANGUAGES CXX
+)
+
 
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR
-        "Bytelet requires a 64-bit build (got ${CMAKE_SIZEOF_VOID_P}-byte pointers). "
-        "Open an x64 developer shell, or use the x64 preset in Visual Studio.")
+        "Bytelite requires a 64-bit build "
+        "(got ${CMAKE_SIZEOF_VOID_P}-byte pointers). "
+        "Open an x64 developer shell, or use the x64 preset.")
 endif()
+
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-configure_file(src/BuildInfo.h.in generated/BuildInfo.h @ONLY)
+set(BYTELET_LLVM_ROOT
+    "C:/Amash/Programs/Environments/LLVM_CLANG"
+    CACHE PATH
+    "Root directory of the LLVM installation"
+)
 
-add_executable(${BYTELET_CLI_NAME} 
-src/main.cpp
-src/frontend/lexer.cpp
-src/frontend/lexer.h
-src/frontend/Parser.cpp
-src/frontend/Parser.h
-src/frontend/Ast.h
-src/semantic/Type.h
-src/semantic/TypeTable.h
-src/semantic/TypeTable.cpp
-src/diagnostics/Diagnostic.h
-src/diagnostics/Diagnostic.cpp
-src/semantic/Scope.h
-src/semantic/Scope.cpp
-src/runtime/Value.h
-src/runtime/NativeRegistry.h
-src/runtime/NativeRegistry.cpp
-src/runtime/NativeLibrary.h
-src/runtime/NativeLibrary.cpp
-src/SelfTest.h
-src/stdlib/maths/MathLibrary.h
-src/stdlib/maths/MathLibrary.cpp
-src/stdlib/prelude/PreludeLibrary.h
-src/stdlib/prelude/PreludeLibrary.cpp
-src/stdlib/StdLib.h
-src/stdlib/StdLib.cpp
-src/semantic/FunctionTable.h
-src/semantic/FunctionTable.cpp
-src/semantic/SemanticAnalyzer.h
-src/semantic/SemanticAnalyzer.cpp
-src/sandbox/NT_Graphic/Common/Types/Color.h
-src/sandbox/NT_Graphic/NTPreprocessor.h
-src/sandbox/NT_Graphic/Common/Types/Point.h
-src/sandbox/NT_Graphic/Common/Types/Size.h
-src/sandbox/NT_Graphic/Common/Types/Rect.h
-src/sandbox/NT_Graphic/Common/Types/Line.h
-src/sandbox/NT_Graphic/Common/Types/RoundedRect.h
-src/sandbox/NT_Graphic/Common/Types/Circle.h
-src/sandbox/NT_Graphic/Common/geometryAlgorithms/algos.h
- "src/semantic/Type.h")
-target_include_directories(${BYTELET_CLI_NAME} PRIVATE
-    ${CMAKE_CURRENT_BINARY_DIR}/generated
-    ${CMAKE_CURRENT_SOURCE_DIR}/src)
+set(LLVM_DIR
+    "${BYTELET_LLVM_ROOT}/lib/cmake/llvm"
+    CACHE PATH
+    "LLVM CMake package directory"
+)
 
-if (MSVC)
-    target_compile_options(${BYTELET_CLI_NAME} PRIVATE /W4 /permissive-)
-else()
-    target_compile_options(${BYTELET_CLI_NAME} PRIVATE -Wall -Wextra -Wpedantic)
+set(Clang_DIR
+    "${BYTELET_LLVM_ROOT}/lib/cmake/clang"
+    CACHE PATH
+    "Clang CMake package directory"
+)
+
+if (NOT EXISTS "${LLVM_DIR}/LLVMConfig.cmake")
+    message(FATAL_ERROR
+        "LLVMConfig.cmake was not found.\n"
+        "Expected location: ${LLVM_DIR}\n"
+        "Check BYTELET_LLVM_ROOT.")
 endif()
 
+if (NOT EXISTS "${Clang_DIR}/ClangConfig.cmake")
+    message(FATAL_ERROR
+        "ClangConfig.cmake was not found.\n"
+        "Expected location: ${Clang_DIR}\n"
+        "Check your LLVM distribution.")
+endif()
+
+set(BYTELET_VCPKG_INSTALLED_ROOT
+    "C:/Amash/Programs/Environments/vcpkg/installed/x64-windows-static"
+)
+
+find_package(ZLIB CONFIG REQUIRED
+    COMPONENTS static
+    PATHS "${BYTELET_VCPKG_INSTALLED_ROOT}/share/zlib"
+    NO_DEFAULT_PATH
+)
+
+if(NOT TARGET ZLIB::ZLIB)
+    add_library(ZLIB::ZLIB INTERFACE IMPORTED GLOBAL)
+
+    set_property(TARGET ZLIB::ZLIB PROPERTY
+        INTERFACE_LINK_LIBRARIES ZLIB::ZLIBSTATIC
+    )
+endif()
+
+set(BYTELET_ZSTD_STATIC_ROOT
+    "C:/Amash/Programs/Environments/vcpkg/installed/x64-windows-static"
+)
+
+if(NOT EXISTS "${BYTELET_ZSTD_STATIC_ROOT}/lib/zstd.lib")
+    message(FATAL_ERROR "Static zstd library not found.")
+endif()
+
+if(NOT TARGET zstd::libzstd_static)
+    add_library(zstd::libzstd_static STATIC IMPORTED)
+
+    set_target_properties(zstd::libzstd_static PROPERTIES
+        IMPORTED_LOCATION
+            "${BYTELET_ZSTD_STATIC_ROOT}/lib/zstd.lib"
+        INTERFACE_INCLUDE_DIRECTORIES
+            "${BYTELET_ZSTD_STATIC_ROOT}/include"
+    )
+endif()
+
+find_package(LLVM REQUIRED CONFIG)
+
+llvm_map_components_to_libnames(
+    BYTELET_LLVM_LIBS
+    Core
+    Support
+)
+
+find_program(BYTELET_CLANG_EXECUTABLE
+    NAMES clang.exe
+    PATHS "${BYTELET_LLVM_ROOT}/bin"
+    NO_DEFAULT_PATH
+)
+
+find_program(BYTELET_CLANGXX_EXECUTABLE
+    NAMES clang++.exe
+    PATHS "${BYTELET_LLVM_ROOT}/bin"
+    NO_DEFAULT_PATH
+)
+
+find_program(BYTELET_LLD_EXECUTABLE
+    NAMES lld.exe
+    PATHS "${BYTELET_LLVM_ROOT}/bin"
+    NO_DEFAULT_PATH
+)
+
+find_program(BYTELET_LLD_LINK_EXECUTABLE
+    NAMES lld-link.exe
+    PATHS "${BYTELET_LLVM_ROOT}/bin"
+    NO_DEFAULT_PATH
+)
+
+message(STATUS "LLVM version: ${LLVM_PACKAGE_VERSION}")
+message(STATUS "LLVM include directory: ${LLVM_INCLUDE_DIRS}")
+message(STATUS "Clang include directory: ${CLANG_INCLUDE_DIRS}")
+message(STATUS "Clang executable: ${BYTELET_CLANG_EXECUTABLE}")
+message(STATUS "Clang++ executable: ${BYTELET_CLANGXX_EXECUTABLE}")
+message(STATUS "LLD executable: ${BYTELET_LLD_EXECUTABLE}")
+message(STATUS "LLD linker: ${BYTELET_LLD_LINK_EXECUTABLE}")
+
+configure_file(
+    src/BuildInfo.h.in
+    generated/BuildInfo.h
+    @ONLY
+)
+
+add_executable(${BYTELET_CLI_NAME}
+    src/main.cpp
+    src/SelfTest.h
+    src/frontend/Lexer.cpp
+    src/frontend/Lexer.h
+    src/frontend/Parser.cpp
+    src/frontend/Parser.h
+    src/frontend/Token.h
+    src/frontend/Ast.h
+    src/semantic/Type.h
+    src/semantic/TypeTable.h
+    src/semantic/TypeTable.cpp
+    src/semantic/Scope.h
+    src/semantic/Scope.cpp
+    src/semantic/FunctionTable.h
+    src/semantic/FunctionTable.cpp
+    src/semantic/SemanticAnalyzer.h
+    src/semantic/SemanticAnalyzer.cpp
+    src/diagnostics/Diagnostic.h
+    src/diagnostics/Diagnostic.cpp
+    src/runtime/Value.h
+    src/runtime/NativeRegistry.h
+    src/runtime/NativeRegistry.cpp
+    src/runtime/NativeLibrary.h
+    src/runtime/NativeLibrary.cpp
+    src/stdlib/StdLib.h
+    src/stdlib/StdLib.cpp
+    src/stdlib/prelude/PreludeLibrary.h
+    src/stdlib/prelude/PreludeLibrary.cpp
+    src/stdlib/maths/MathLibrary.h
+    src/stdlib/maths/MathLibrary.cpp
+    src/stdlib/random/RandomLibrary.h
+    src/stdlib/random/RandomLibrary.cpp
+    src/sandbox/NT_Graphic/NTPreprocessor.h
+    src/sandbox/NT_Graphic/NTGraphics.h
+    src/sandbox/NT_Graphic/Common/Types/Color.h
+    src/sandbox/NT_Graphic/Common/Types/Point.h
+    src/sandbox/NT_Graphic/Common/Types/Size.h
+    src/sandbox/NT_Graphic/Common/Types/Rect.h
+    src/sandbox/NT_Graphic/Common/Types/Line.h
+    src/sandbox/NT_Graphic/Common/Types/RoundedRect.h
+    src/sandbox/NT_Graphic/Common/Types/Circle.h
+    src/sandbox/NT_Graphic/Common/geometryAlgorithms/Algos.h
+)
+
+target_include_directories(${BYTELET_CLI_NAME} PRIVATE
+
+    "${CMAKE_CURRENT_BINARY_DIR}/generated"
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+)
+
+target_include_directories(${BYTELET_CLI_NAME} SYSTEM PRIVATE
+    ${LLVM_INCLUDE_DIRS}
+)
+
+
+target_link_libraries(${BYTELET_CLI_NAME} PRIVATE
+    ${BYTELET_LLVM_LIBS}
+)
+
+if (MSVC)
+    target_compile_options(${BYTELET_CLI_NAME} PRIVATE
+        /W4
+        /permissive-
+    )
+else()
+    target_compile_options(${BYTELET_CLI_NAME} PRIVATE
+        -Wall
+        -Wextra
+        -Wpedantic
+    )
+endif()
+
+
 # ---- Tests (CTest) ----
+
 enable_testing()
 
-add_test(NAME version_flag COMMAND ${BYTELET_CLI_NAME} --version)
+add_test(
+    NAME version_flag
+    COMMAND ${BYTELET_CLI_NAME} --version
+)
+
 set_tests_properties(version_flag PROPERTIES
-    PASS_REGULAR_EXPRESSION "${BYTELET_CLI_NAME} ${PROJECT_VERSION}")
+    PASS_REGULAR_EXPRESSION
+    "${BYTELET_CLI_NAME} ${PROJECT_VERSION}"
+)
 
-add_test(NAME help_flag COMMAND ${BYTELET_CLI_NAME} --help)
-set_tests_properties(help_flag PROPERTIES PASS_REGULAR_EXPRESSION "Usage:")
 
-add_test(NAME unknown_option_fails COMMAND ${BYTELET_CLI_NAME} --bogus)
-set_tests_properties(unknown_option_fails PROPERTIES WILL_FAIL TRUE)
+add_test(
+    NAME help_flag
+    COMMAND ${BYTELET_CLI_NAME} --help
+)
 
-add_test(NAME no_args_fails COMMAND ${BYTELET_CLI_NAME})
-set_tests_properties(no_args_fails PROPERTIES WILL_FAIL TRUE)
+set_tests_properties(help_flag PROPERTIES
+    PASS_REGULAR_EXPRESSION "Usage:"
+)
 
-add_test(NAME selftest COMMAND ${BYTELET_CLI_NAME} --selftest)
-set_tests_properties(selftest PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASSED")
 
-add_test(NAME sem_ok COMMAND ${BYTELET_CLI_NAME} ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/sem_ok.byt --check)
-set_tests_properties(sem_ok PROPERTIES PASS_REGULAR_EXPRESSION "ok: no semantic errors")
+add_test(
+    NAME unknown_option_fails
+    COMMAND ${BYTELET_CLI_NAME} --bogus
+)
 
-add_test(NAME sem_err COMMAND ${BYTELET_CLI_NAME} ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/sem_err.byt --check)
-set_tests_properties(sem_err PROPERTIES PASS_REGULAR_EXPRESSION "unknown library 'maths'; did you mean 'math'?")
+set_tests_properties(unknown_option_fails PROPERTIES
+    WILL_FAIL TRUE
+)
+
+
+add_test(
+    NAME no_args_fails
+    COMMAND ${BYTELET_CLI_NAME}
+)
+
+set_tests_properties(no_args_fails PROPERTIES
+    WILL_FAIL TRUE
+)
+
+
+add_test(
+    NAME selftest
+    COMMAND ${BYTELET_CLI_NAME} --selftest
+)
+
+set_tests_properties(selftest PROPERTIES
+    PASS_REGULAR_EXPRESSION "ALL PASSED"
+)

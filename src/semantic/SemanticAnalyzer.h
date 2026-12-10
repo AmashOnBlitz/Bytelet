@@ -57,11 +57,9 @@ private:
 	) const;
 
 	void CheckBodies(std::vector<StatementPointer>& program);
-	void CheckFunctionBody(FunctionStatement& function);
-	void CheckTypeBodies(
-		TypeDeclStatement& decl,
-		const Type* type
-	);
+	void CheckFunctionBody(FunctionStatement& function, const Type* owner = nullptr);
+	void DeclareMethod(FunctionStatement& function, const Type* type);
+	void CheckTypeBodies(TypeDeclStatement& decl, const Type* type);
 	void CheckStatement(Statement& stmt);
 	void CheckBlock(BlockStatement& block);
 	void CheckAssign(AssignStatement& assign);
@@ -142,6 +140,8 @@ private:
 	const Type* mCurrentReturnType = nullptr;
 	bool mInFunction = false;
 	int mLoopDepth = 0;
+	std::set<int> mAssigned;
+	bool mReachable = true;
+	bool mInAssignTarget = false;
 };
-
 #endif

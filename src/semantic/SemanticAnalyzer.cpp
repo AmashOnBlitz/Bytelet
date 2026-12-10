@@ -136,6 +136,13 @@ void SemanticAnalyzer::Analyze(std::vector<StatementPointer>& program)
 	DeclareGlobals(program);
 
 	CheckBodies(program);
+
+	bool hasMain = false;
+	for (const FunctionSymbol* fn : mFunctions.FindByName("main")) {
+		if (fn->library.empty()) { hasMain = true; break; }
+	}
+	if (!hasMain)
+		Error(1, 1, "no 'main' function found; every program needs: fn main() -> Int { ... }");
 }
 
 void SemanticAnalyzer::DeclareImports(std::vector<StatementPointer>& program)
@@ -244,6 +251,13 @@ void SemanticAnalyzer::DeclareFunctions(std::vector<StatementPointer>& program)
 		auto* function = dynamic_cast<FunctionStatement*>(statement.get());
 		if (function) DeclareFunction(*function);
 	}
+
+	for (auto& entry : mDeclaredTypes) {
+		for (auto& method : entry.first->methods) {
+			auto* function = dynamic_cast<FunctionStatement*>(method.get());
+			if (function) DeclareMethod(*function, entry.second);
+		}
+	}
 }
 
 void SemanticAnalyzer::DeclareFunction(FunctionStatement& function)
@@ -321,6 +335,47 @@ void SemanticAnalyzer::DeclareFunction(FunctionStatement& function)
 	function.symbol = added;
 }
 
+void SemanticAnalyzer::DeclareMethod(FunctionStatement& function, const Type* type)
+{
+	std::vector<const Type*> params;
+	params.push_back(type);
+
+	std::set<std::string> paramNames;
+	bool ok = true;
+
+	for (const Parameter& param : function.params) {
+		const Type* t = ResolveType(param.typeName, function.line, function.column, false);
+		if (IsError(t)) ok = false;
+		if (!paramNames.insert(param.name).second) {
+			Error(function.line, function.column,
+				  "parameter '" + param.name + "' is declared twice in '" + function.name + "'");
+			ok = false;
+		}
+		params.push_back(t);
+	}
+	const Type* returnType = ResolveType(function.returnType, function.line, function.column, true);
+	if (IsError(returnType)) ok = false;
+	if (!ok) return;
+
+	FunctionSymbol symbol;
+	symbol.name = function.name;
+	symbol.params = params;
+	symbol.returnType = returnType;
+	symbol.decl = &function;
+	symbol.isMethod = true;
+	symbol.owner = type;
+	symbol.line = function.line;
+	symbol.column = function.column;
+
+	FunctionSymbol* added = mFunctions.Add(symbol);
+	if (!added) {
+		Error(function.line, function.column,
+			  "'" + SignatureOf(symbol) + "' is already defined");
+		return;
+	}
+	function.symbol = added;
+}
+
 bool SemanticAnalyzer::CheckOperatorDecl(
 	FunctionStatement& function,
 	const std::vector<const Type*>& params,
@@ -391,7 +446,7 @@ void SemanticAnalyzer::CheckBodies(std::vector<StatementPointer>& program)
 	}
 }
 
-void SemanticAnalyzer::CheckFunctionBody(FunctionStatement& function)
+void SemanticAnalyzer::CheckFunctionBody(FunctionStatement& function, const Type* owner)
 {
 	if (function.isNative) return;
 	if (!function.body) return;
@@ -399,16 +454,27 @@ void SemanticAnalyzer::CheckFunctionBody(FunctionStatement& function)
 	const Type* savedReturn = mCurrentReturnType;
 	const bool savedInFn = mInFunction;
 	const Type* savedType = mCurrentType;
+	auto savedAssigned = mAssigned;
+	bool savedReachable = mReachable;
 
 	mCurrentReturnType = function.symbol ? function.symbol->returnType : nullptr;
 	mInFunction = true;
+	mAssigned.clear();
+	mReachable = true;
 
 	PushScope();
+
+	if (owner) {
+		Symbol selfSym{ SymbolKind::Parameter, "self", owner, true, function.line, function.column, mNextSymbolId++ };
+		Current().Declare(selfSym);
+		mAssigned.insert(selfSym.id);
+	}
 
 	for (const Parameter& param : function.params) {
 		const Type* type = ResolveType(param.typeName, function.line, function.column, false);
 		Symbol symbol{ SymbolKind::Parameter, param.name, type, true, function.line, function.column, mNextSymbolId++ };
 		Current().Declare(symbol);
+		mAssigned.insert(symbol.id);
 	}
 
 	if (function.body)
@@ -419,6 +485,8 @@ void SemanticAnalyzer::CheckFunctionBody(FunctionStatement& function)
 	mCurrentReturnType = savedReturn;
 	mInFunction = savedInFn;
 	mCurrentType = savedType;
+	mAssigned = savedAssigned;
+	mReachable = savedReachable;
 }
 
 void SemanticAnalyzer::CheckTypeBodies(TypeDeclStatement& decl, const Type* type)
@@ -429,7 +497,7 @@ void SemanticAnalyzer::CheckTypeBodies(TypeDeclStatement& decl, const Type* type
 	for (auto& method : decl.methods) {
 		auto* function = dynamic_cast<FunctionStatement*>(method.get());
 		if (function)
-			CheckFunctionBody(*function);
+			CheckFunctionBody(*function, type);
 		else
 			CheckStatement(*method);
 	}
@@ -478,11 +546,13 @@ void SemanticAnalyzer::CheckStatement(Statement& stmt)
 	if (dynamic_cast<BreakStatement*>(&stmt)) {
 		if (mLoopDepth <= 0)
 			Error(stmt.line, stmt.column, "'break' is only allowed inside a loop");
+		mReachable = false;
 		return;
 	}
 	if (dynamic_cast<ContinueStatement*>(&stmt)) {
 		if (mLoopDepth <= 0)
 			Error(stmt.line, stmt.column, "'continue' is only allowed inside a loop");
+		mReachable = false;
 		return;
 	}
 }
@@ -490,8 +560,10 @@ void SemanticAnalyzer::CheckStatement(Statement& stmt)
 void SemanticAnalyzer::CheckBlock(BlockStatement& block)
 {
 	PushScope();
-	for (auto& stmt : block.statements)
+	for (auto& stmt : block.statements) {
+		if (!mReachable) break;
 		CheckStatement(*stmt);
+	}
 	PopScope();
 }
 
@@ -504,7 +576,9 @@ bool SemanticAnalyzer::IsPlaceExpr(Expression& expr) const
 
 void SemanticAnalyzer::CheckAssign(AssignStatement& assign)
 {
+	mInAssignTarget = true;
 	const Type* placeType = CheckExpr(assign.target);
+	mInAssignTarget = false;
 	if (IsError(placeType)) {
 		if (assign.value) CheckExpr(assign.value);
 		return;
@@ -517,6 +591,7 @@ void SemanticAnalyzer::CheckAssign(AssignStatement& assign)
 			ident->symbolId = symbol->id;
 			ident->isGlobal = (symbol->kind == SymbolKind::Global);
 			mutablePlace = symbol->isMutable;
+			mAssigned.insert(symbol->id);
 		}
 	}
 	else if (auto* member = dynamic_cast<MemberExpr*>(assign.target.get())) {
@@ -586,6 +661,14 @@ void SemanticAnalyzer::CheckAssign(AssignStatement& assign)
 	}
 
 	const Type* result = BinaryResult(opChar, placeType, valueType);
+	const FunctionSymbol* userOp = nullptr;
+	if (!result && (placeType->IsUserType() || valueType->IsUserType())) {
+		userOp = FindOperator("operator" + opChar, { placeType, valueType });
+		if (userOp) {
+			result = userOp->returnType;
+			Coerce(assign.value, userOp->params[1]);
+		}
+	}
 	if (!result) {
 		Error(assign.line, assign.column,
 			  "operator '" + assign.op + "' cannot be applied to "
@@ -601,7 +684,7 @@ void SemanticAnalyzer::CheckAssign(AssignStatement& assign)
 		return;
 	}
 
-	if (placeType == mTypes.Float() && valueType == mTypes.Int())
+	if (!userOp && placeType == mTypes.Float() && valueType == mTypes.Int())
 		Widen(assign.value);
 }
 
@@ -612,8 +695,44 @@ void SemanticAnalyzer::CheckIf(IfStatement& stmt)
 		Error(stmt.condition->line, stmt.condition->column,
 			  "an 'if' condition must be Bool, but this is " + condType->name);
 
-	if (stmt.thenBranch) CheckStatement(*stmt.thenBranch);
-	if (stmt.elseBranch) CheckStatement(*stmt.elseBranch);
+	auto savedAssigned = mAssigned;
+	bool savedReachable = mReachable;
+
+	bool thenReachable = false;
+	auto thenAssigned = mAssigned;
+	if (stmt.thenBranch) {
+		mReachable = savedReachable;
+		CheckStatement(*stmt.thenBranch);
+		thenReachable = mReachable;
+		thenAssigned = mAssigned;
+	}
+
+	bool elseReachable = savedReachable;
+	auto elseAssigned = savedAssigned;
+	if (stmt.elseBranch) {
+		mAssigned = savedAssigned;
+		mReachable = savedReachable;
+		CheckStatement(*stmt.elseBranch);
+		elseReachable = mReachable;
+		elseAssigned = mAssigned;
+	}
+
+	if (thenReachable && elseReachable) {
+		mReachable = true;
+		std::set<int> both;
+		for (int id : thenAssigned)
+			if (elseAssigned.count(id)) both.insert(id);
+		mAssigned = both;
+	}
+	else if (thenReachable) {
+		mReachable = true; mAssigned = thenAssigned;
+	}
+	else if (elseReachable) {
+		mReachable = true; mAssigned = elseAssigned;
+	}
+	else {
+		mReachable = false; mAssigned = savedAssigned;
+	}
 }
 
 void SemanticAnalyzer::CheckWhile(WhileStatement& stmt)
@@ -623,18 +742,29 @@ void SemanticAnalyzer::CheckWhile(WhileStatement& stmt)
 		Error(stmt.condition->line, stmt.condition->column,
 			  "a 'while' condition must be Bool, but this is " + condType->name);
 
+	auto savedAssigned = mAssigned;
+	bool savedReachable = mReachable;
+
 	if (stmt.body) {
+		mReachable = true;
 		mLoopDepth++;
 		CheckStatement(*stmt.body);
 		mLoopDepth--;
 	}
+
+	mAssigned = savedAssigned;
+	mReachable = savedReachable;
 }
 
 void SemanticAnalyzer::CheckFor(ForStatement& stmt)
 {
+	auto outerAssigned = mAssigned;
+	bool outerReachable = mReachable;
+
 	PushScope();
 
 	if (stmt.init) CheckStatement(*stmt.init);
+	auto afterInit = mAssigned;
 
 	if (stmt.condition) {
 		const Type* condType = CheckExpr(stmt.condition);
@@ -643,15 +773,23 @@ void SemanticAnalyzer::CheckFor(ForStatement& stmt)
 				  "a 'for' condition must be Bool, but this is " + condType->name);
 	}
 
-	if (stmt.step) CheckStatement(*stmt.step);
+	if (stmt.step) {
+		CheckStatement(*stmt.step);
+		mAssigned = afterInit;
+	}
 
 	if (stmt.body) {
+		mReachable = true;
 		mLoopDepth++;
 		CheckStatement(*stmt.body);
 		mLoopDepth--;
+		mAssigned = afterInit;
 	}
 
 	PopScope();
+
+	mAssigned = outerAssigned;
+	mReachable = outerReachable;
 }
 
 void SemanticAnalyzer::CheckForRange(ForRange& stmt)
@@ -666,19 +804,27 @@ void SemanticAnalyzer::CheckForRange(ForRange& stmt)
 		Error(stmt.end->line, stmt.end->column,
 			  "the end of a range must be Int, but this is " + endType->name);
 
+	auto outerAssigned = mAssigned;
+	bool outerReachable = mReachable;
+
 	PushScope();
 
 	Symbol counter{ SymbolKind::Variable, stmt.name, mTypes.Int(), true,
 			stmt.line, stmt.column, mNextSymbolId++ };
 	Current().Declare(counter);
+	mAssigned.insert(counter.id);
 
 	if (stmt.body) {
+		mReachable = true;
 		mLoopDepth++;
 		CheckStatement(*stmt.body);
 		mLoopDepth--;
 	}
 
 	PopScope();
+
+	mAssigned = outerAssigned;
+	mReachable = outerReachable;
 }
 
 void SemanticAnalyzer::CheckReturn(ReturnStatement& stmt)
@@ -717,6 +863,7 @@ void SemanticAnalyzer::CheckReturn(ReturnStatement& stmt)
 			  "cannot return a " + valueType->name + " from a function that returns "
 			  + mCurrentReturnType->name + ConversionHint(valueType, mCurrentReturnType));
 	}
+	mReachable = false;
 }
 
 const Type* SemanticAnalyzer::ResolveType(const std::string& name, int line, int column, bool allowVoid)
@@ -786,6 +933,8 @@ void SemanticAnalyzer::CheckVarDecl(VarDeclStatement& decl, SymbolKind kind)
 			  "'" + decl.name + "' is already declared in this scope (line " + std::to_string(first->line) + ")");
 	}
 	decl.symbolId = symbol.id;
+	if (decl.init)
+		mAssigned.insert(symbol.id);
 }
 
 const Type* SemanticAnalyzer::CheckExpr(ExpressionPointer& slot, const Type* expected)
@@ -830,6 +979,9 @@ const Type* SemanticAnalyzer::CheckIdent(IdentExpr& ident)
 	if (symbol) {
 		ident.symbolId = symbol->id;
 		ident.isGlobal = (symbol->kind == SymbolKind::Global);
+		if (symbol->kind == SymbolKind::Variable && !mAssigned.count(symbol->id) && !mInAssignTarget)
+			Error(ident.line, ident.column,
+				  "variable '" + ident.name + "' is used before being assigned a value");
 		return symbol->type;
 	}
 
@@ -1069,8 +1221,58 @@ const Type* SemanticAnalyzer::CheckCall(CallExpr& call)
 			return CallByName(call, member->name, left->name, argTypes, argsOk);
 		}
 
-		Error(call.line, call.column, "method calls are not supported yet");
-		return mTypes.Error();
+		const Type* objType = CheckExpr(member->object);
+		if (IsError(objType)) return mTypes.Error();
+		if (!objType->IsUserType()) {
+			Error(call.line, call.column,
+				  "a value of type " + objType->name + " has no methods");
+			return mTypes.Error();
+		}
+
+		std::vector<const Type*> fullArgTypes;
+		fullArgTypes.push_back(objType);
+		for (const Type* t : argTypes) fullArgTypes.push_back(t);
+
+		std::vector<const FunctionSymbol*> pool;
+		for (const FunctionSymbol* fn : mFunctions.FindByName(member->name)) {
+			if (fn->isMethod && fn->owner == objType)
+				pool.push_back(fn);
+		}
+
+		if (pool.empty()) {
+			Error(call.line, call.column,
+				  "'" + objType->name + "' has no method '" + member->name + "'");
+			return mTypes.Error();
+		}
+		if (!argsOk) return mTypes.Error();
+
+		ResolveResult result = ResolveCall(pool, fullArgTypes);
+		if (result.status == ResolveStatus::NoMatch) {
+			std::string message = "no method '" + member->name + "' on '" + objType->name
+				+ "' matches (" + TypeList(argTypes) + "); candidates: ";
+			for (std::size_t i = 0; i < pool.size(); i++) {
+				if (i > 0) message += ", ";
+				message += SignatureOf(*pool[i]);
+			}
+			Error(call.line, call.column, message);
+			return mTypes.Error();
+		}
+		if (result.status == ResolveStatus::Ambiguous) {
+			std::string message = "method call '" + member->name + "' on '" + objType->name
+				+ "' (" + TypeList(argTypes) + ") is ambiguous; it fits: ";
+			for (std::size_t i = 0; i < result.tied.size(); i++) {
+				if (i > 0) message += ", ";
+				message += SignatureOf(*result.tied[i]);
+			}
+			Error(call.line, call.column, message);
+			return mTypes.Error();
+		}
+
+		const FunctionSymbol* function = result.function;
+		for (std::size_t i = 0; i < call.args.size(); i++)
+			Coerce(call.args[i], function->params[i + 1]);
+		call.target = function;
+		return function->returnType;
 	}
 
 	Error(call.line, call.column, "this expression cannot be called");
