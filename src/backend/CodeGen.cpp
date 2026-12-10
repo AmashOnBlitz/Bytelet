@@ -110,8 +110,7 @@ llvm::FunctionCallee CodeGen::PanicFunction()
 	return callee;
 }
 
-llvm::BasicBlock* CodeGen::Block(const std::string& name)
-{
+llvm::BasicBlock* CodeGen::Block(const std::string& name) {
 	return llvm::BasicBlock::Create(mContext, name, mCurrent);
 }
 
@@ -122,8 +121,7 @@ llvm::AllocaInst* CodeGen::EntryAlloca(llvm::Type* type, const std::string& name
 	return builder.CreateAlloca(type, nullptr, name);
 }
 
-bool CodeGen::Terminated() const
-{
+bool CodeGen::Terminated() const {
 	return mBuilder.GetInsertBlock()->getTerminator() != nullptr;
 }
 
@@ -174,14 +172,14 @@ void CodeGen::EmitGlobals(std::vector<StatementPointer>& program)
 
 void CodeGen::EmitFunction(FunctionStatement& function)
 {
-	llvm::Function* target = FunctionFor(*function.symbol, function.line, function.column);
-	mCurrent = target;
+	llvm::Function* fn = FunctionFor(*function.symbol, function.line, function.column);
+	mCurrent = fn;
 	mLocals.clear();
 	mLoops.clear();
 	mBuilder.SetInsertPoint(Block("entry"));
 
 	std::size_t index = 0;
-	for (llvm::Argument& argument : target->args()) {
+	for (llvm::Argument& argument : fn->args()) {
 		const Parameter& param = function.params[index++];
 		argument.setName(param.name);
 		llvm::AllocaInst* slot = EntryAlloca(argument.getType(), param.name);
@@ -194,11 +192,12 @@ void CodeGen::EmitFunction(FunctionStatement& function)
 	if (Terminated())
 		return;
 
-	llvm::Type* result = target->getReturnType();
-	if (result->isVoidTy())
+	llvm::Type* retType = fn->getReturnType();
+	if (retType->isVoidTy()) {
 		mBuilder.CreateRetVoid();
+	}
 	else
-		mBuilder.CreateRet(llvm::Constant::getNullValue(result));
+		mBuilder.CreateRet(llvm::Constant::getNullValue(retType));
 }
 
 void CodeGen::EmitEntry(std::vector<StatementPointer>& program)
@@ -224,6 +223,7 @@ void CodeGen::EmitEntry(std::vector<StatementPointer>& program)
 
 	llvm::Function* target = FunctionFor(*userMain->symbol, userMain->line, userMain->column);
 	llvm::Value* result = mBuilder.CreateCall(target);
+
 	if (target->getReturnType()->isVoidTy())
 		mBuilder.CreateRet(mBuilder.getInt32(0));
 	else
@@ -293,8 +293,8 @@ void CodeGen::EmitAssign(const AssignStatement& assign)
 	const bool step = assign.op == "++" || assign.op == "--";
 	llvm::Value* right = step ? mBuilder.getInt64(1) : Expr(*assign.value);
 	llvm::Value* current = mBuilder.CreateLoad(llvmType, place);
-	llvm::Value* result = Arith(assign.op.substr(0, 1), type, current, right, assign.line);
-	mBuilder.CreateStore(result, place);
+	llvm::Value* res = Arith(assign.op.substr(0, 1), type, current, right, assign.line);
+	mBuilder.CreateStore(res, place);
 }
 
 void CodeGen::EmitIf(const IfStatement& stmt)
@@ -384,7 +384,6 @@ void CodeGen::EmitForRange(const ForRange& stmt)
 	llvm::BasicBlock* nextBlock = Block("range.next");
 	llvm::BasicBlock* endBlock = Block("range.end");
 	mBuilder.CreateBr(checkBlock);
-
 	mBuilder.SetInsertPoint(checkBlock);
 	llvm::Value* first = mBuilder.CreateLoad(mBuilder.getInt64Ty(), counter);
 	mBuilder.CreateCondBr(mBuilder.CreateICmpSLE(first, end), bodyBlock, endBlock);
@@ -409,6 +408,7 @@ void CodeGen::EmitForRange(const ForRange& stmt)
 
 void CodeGen::EmitReturn(const ReturnStatement& stmt)
 {
+
 	if (stmt.value)
 		mBuilder.CreateRet(Expr(*stmt.value));
 	else
@@ -440,8 +440,9 @@ llvm::Value* CodeGen::Expr(const Expression& expr)
 	if (auto* number = dynamic_cast<const FloatExpr*>(&expr))
 		return llvm::ConstantFP::get(mBuilder.getDoubleTy(), number->value);
 
-	if (auto* flag = dynamic_cast<const BoolExpr*>(&expr))
+	if (auto* flag = dynamic_cast<const BoolExpr*>(&expr)) {
 		return mBuilder.getInt1(flag->value);
+	}
 
 	if (auto* ident = dynamic_cast<const IdentExpr*>(&expr)) {
 		if (ident->constant)
@@ -516,11 +517,10 @@ llvm::Value* CodeGen::EmitBinary(const BinaryExpr& binary)
 	llvm::Value* left = Expr(*binary.left);
 	llvm::Value* right = Expr(*binary.right);
 
-	const bool isComparison =
-		binary.op == "<" || binary.op == "<=" ||
+	const bool isCmp = binary.op == "<" || binary.op == "<=" ||
 		binary.op == ">" || binary.op == ">=" ||
 		binary.op == "==" || binary.op == "!=";
-	if (isComparison)
+	if (isCmp)
 		return Compare(binary.op, operandType, left, right);
 	return Arith(binary.op, operandType, left, right, binary.line);
 }
@@ -557,13 +557,14 @@ llvm::Value* CodeGen::EmitCall(const CallExpr& call)
 	if (!call.target)
 		Unsupported(call.line, call.column, "this call");
 
-	llvm::Function* function = FunctionFor(*call.target, call.line, call.column);
+	llvm::Function* callee = FunctionFor(*call.target, call.line, call.column);
 
 	std::vector<llvm::Value*> arguments;
-	for (const auto& argument : call.args)
+	for (const auto& argument : call.args) {
 		arguments.push_back(Expr(*argument));
+	}
 
-	return mBuilder.CreateCall(function, arguments);
+	return mBuilder.CreateCall(callee, arguments);
 }
 
 llvm::Value* CodeGen::EmitCast(const CastExpr& cast)
@@ -689,7 +690,7 @@ void CodeGen::GuardPanic(llvm::Value* condition, const std::string& message, int
 	mBuilder.SetInsertPoint(failure);
 	mBuilder.CreateCall(
 		PanicFunction(),
-		{ mBuilder.CreateGlobalStringPtr(message), mBuilder.getInt32(line) }
+		{ mBuilder.CreateGlobalString(message), mBuilder.getInt32(line) }
 	);
 	mBuilder.CreateUnreachable();
 

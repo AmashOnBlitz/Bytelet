@@ -17,6 +17,7 @@
 #include <llvm/TargetParser/Triple.h>
 
 Backend::Backend() = default;
+
 Backend::~Backend() = default;
 
 bool Backend::Initialize(llvm::Module& module, std::string& error)
@@ -57,12 +58,12 @@ bool Backend::Initialize(llvm::Module& module, std::string& error)
 	return true;
 }
 
-void Backend::Optimize(llvm::Module& module, OptLevel level)
-{
+void Backend::Optimize(llvm::Module& module, OptLevel level) {
 	llvm::LoopAnalysisManager loops;
 	llvm::FunctionAnalysisManager functions;
 	llvm::CGSCCAnalysisManager cgscc;
 	llvm::ModuleAnalysisManager modules;
+
 
 	llvm::PassBuilder builder(mMachine.get());
 	builder.registerModuleAnalyses(modules);
@@ -72,12 +73,15 @@ void Backend::Optimize(llvm::Module& module, OptLevel level)
 	builder.crossRegisterProxies(loops, functions, cgscc, modules);
 
 	llvm::OptimizationLevel wanted = llvm::OptimizationLevel::O0;
-	if (level == OptLevel::O1)
+	if (level == OptLevel::O1) {
 		wanted = llvm::OptimizationLevel::O1;
-	else if (level == OptLevel::O2)
+	}
+	else if (level == OptLevel::O2) {
 		wanted = llvm::OptimizationLevel::O2;
-	else if (level == OptLevel::O3)
+	}
+	else if (level == OptLevel::O3) {
 		wanted = llvm::OptimizationLevel::O3;
+	}
 
 	llvm::ModulePassManager pipeline = level == OptLevel::O0
 		? builder.buildO0DefaultPipeline(wanted)
@@ -130,6 +134,7 @@ bool Backend::Link(
 	const std::string sourceDir(bytelet::build::SOURCEDIR);
 	const std::string runtime = sourceDir + "/backend/runtime/Runtime.cpp";
 
+
 	std::vector<llvm::StringRef> arguments = {
 		compiler,
 		"-std=c++20",
@@ -144,8 +149,8 @@ bool Backend::Link(
 	};
 
 	std::string message;
-	int status = llvm::sys::ExecuteAndWait(compiler, arguments, std::nullopt, {}, 0, 0, &message);
-	if (status != 0) {
+	int rc = llvm::sys::ExecuteAndWait(compiler, arguments, std::nullopt, {}, 0, 0, &message);
+	if (rc != 0) {
 		error = message.empty() ? "linking failed" : message;
 		return false;
 	}
