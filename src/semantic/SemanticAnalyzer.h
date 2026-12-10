@@ -27,7 +27,7 @@ public:
 private:
 	void Error(int line, int column, const std::string& message);
 	bool IsError(const Type* type) const {
-		return type == mTypes.Error(); 
+		return type == mTypes.Error();
 	}
 	std::string TypeList(const std::vector<const Type*>& types) const;
 	std::string ConversionHint(const Type* from, const Type* to) const;
@@ -55,6 +55,22 @@ private:
 		const Type* wanted,
 		int depth = 0
 	) const;
+
+	void CheckBodies(std::vector<StatementPointer>& program);
+	void CheckFunctionBody(FunctionStatement& function);
+	void CheckTypeBodies(
+		TypeDeclStatement& decl,
+		const Type* type
+	);
+	void CheckStatement(Statement& stmt);
+	void CheckBlock(BlockStatement& block);
+	void CheckAssign(AssignStatement& assign);
+	void CheckIf(IfStatement& stmt);
+	void CheckWhile(WhileStatement& stmt);
+	void CheckFor(ForStatement& stmt);
+	void CheckForRange(ForRange& stmt);
+	void CheckReturn(ReturnStatement& stmt);
+	bool IsPlaceExpr(Expression& expr) const;
 
 	const Type* ResolveType(
 		const std::string& name,
@@ -123,6 +139,9 @@ private:
 	int mNextSymbolId = 1;
 	const Type* mCurrentType = nullptr;
 	bool mAllowNative = false;
+	const Type* mCurrentReturnType = nullptr;
+	bool mInFunction = false;
+	int mLoopDepth = 0;
 };
 
 #endif

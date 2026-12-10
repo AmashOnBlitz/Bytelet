@@ -135,6 +135,7 @@ void SemanticAnalyzer::Analyze(std::vector<StatementPointer>& program)
 	DeclareFunctions(program);
 	DeclareGlobals(program);
 
+	CheckBodies(program);
 }
 
 void SemanticAnalyzer::DeclareImports(std::vector<StatementPointer>& program)
@@ -363,6 +364,358 @@ void SemanticAnalyzer::DeclareGlobals(std::vector<StatementPointer>& program)
 			Error(decl->line, decl->column, "global '" + decl->name + "' needs an initializer");
 
 		CheckVarDecl(*decl, SymbolKind::Global);
+	}
+}
+
+void SemanticAnalyzer::CheckBodies(std::vector<StatementPointer>& program)
+{
+	for (auto& statement : program) {
+		auto* function = dynamic_cast<FunctionStatement*>(statement.get());
+		if (function) {
+			CheckFunctionBody(*function);
+			continue;
+		}
+
+		auto* typeDecl = dynamic_cast<TypeDeclStatement*>(statement.get());
+		if (typeDecl) {
+			for (auto& entry : mDeclaredTypes) {
+				if (entry.first == typeDecl) {
+					CheckTypeBodies(*typeDecl, entry.second);
+					break;
+				}
+			}
+			continue;
+		}
+
+		CheckStatement(*statement);
+	}
+}
+
+void SemanticAnalyzer::CheckFunctionBody(FunctionStatement& function)
+{
+	if (function.isNative) return;
+	if (!function.body) return;
+
+	const Type* savedReturn = mCurrentReturnType;
+	const bool savedInFn = mInFunction;
+	const Type* savedType = mCurrentType;
+
+	mCurrentReturnType = function.symbol ? function.symbol->returnType : nullptr;
+	mInFunction = true;
+
+	PushScope();
+
+	for (const Parameter& param : function.params) {
+		const Type* type = ResolveType(param.typeName, function.line, function.column, false);
+		Symbol symbol{ SymbolKind::Parameter, param.name, type, true, function.line, function.column, mNextSymbolId++ };
+		Current().Declare(symbol);
+	}
+
+	if (function.body)
+		CheckStatement(*function.body);
+
+	PopScope();
+
+	mCurrentReturnType = savedReturn;
+	mInFunction = savedInFn;
+	mCurrentType = savedType;
+}
+
+void SemanticAnalyzer::CheckTypeBodies(TypeDeclStatement& decl, const Type* type)
+{
+	const Type* savedType = mCurrentType;
+	mCurrentType = type;
+
+	for (auto& method : decl.methods) {
+		auto* function = dynamic_cast<FunctionStatement*>(method.get());
+		if (function)
+			CheckFunctionBody(*function);
+		else
+			CheckStatement(*method);
+	}
+
+	mCurrentType = savedType;
+}
+
+void SemanticAnalyzer::CheckStatement(Statement& stmt)
+{
+	if (auto* block = dynamic_cast<BlockStatement*>(&stmt)) {
+		CheckBlock(*block);
+		return;
+	}
+	if (auto* expr = dynamic_cast<ExprStatement*>(&stmt)) {
+		if (expr->expr) CheckExpr(expr->expr);
+		return;
+	}
+	if (auto* var = dynamic_cast<VarDeclStatement*>(&stmt)) {
+		CheckVarDecl(*var, SymbolKind::Variable);
+		return;
+	}
+	if (auto* assign = dynamic_cast<AssignStatement*>(&stmt)) {
+		CheckAssign(*assign);
+		return;
+	}
+	if (auto* ifStmt = dynamic_cast<IfStatement*>(&stmt)) {
+		CheckIf(*ifStmt);
+		return;
+	}
+	if (auto* whileStmt = dynamic_cast<WhileStatement*>(&stmt)) {
+		CheckWhile(*whileStmt);
+		return;
+	}
+	if (auto* forStmt = dynamic_cast<ForStatement*>(&stmt)) {
+		CheckFor(*forStmt);
+		return;
+	}
+	if (auto* range = dynamic_cast<ForRange*>(&stmt)) {
+		CheckForRange(*range);
+		return;
+	}
+	if (auto* ret = dynamic_cast<ReturnStatement*>(&stmt)) {
+		CheckReturn(*ret);
+		return;
+	}
+	if (dynamic_cast<BreakStatement*>(&stmt)) {
+		if (mLoopDepth <= 0)
+			Error(stmt.line, stmt.column, "'break' is only allowed inside a loop");
+		return;
+	}
+	if (dynamic_cast<ContinueStatement*>(&stmt)) {
+		if (mLoopDepth <= 0)
+			Error(stmt.line, stmt.column, "'continue' is only allowed inside a loop");
+		return;
+	}
+}
+
+void SemanticAnalyzer::CheckBlock(BlockStatement& block)
+{
+	PushScope();
+	for (auto& stmt : block.statements)
+		CheckStatement(*stmt);
+	PopScope();
+}
+
+bool SemanticAnalyzer::IsPlaceExpr(Expression& expr) const
+{
+	return dynamic_cast<IdentExpr*>(&expr) != nullptr
+		|| dynamic_cast<MemberExpr*>(&expr) != nullptr
+		|| dynamic_cast<IndexExpr*>(&expr) != nullptr;
+}
+
+void SemanticAnalyzer::CheckAssign(AssignStatement& assign)
+{
+	const Type* placeType = CheckExpr(assign.target);
+	if (IsError(placeType)) {
+		if (assign.value) CheckExpr(assign.value);
+		return;
+	}
+
+	bool mutablePlace = true;
+	if (auto* ident = dynamic_cast<IdentExpr*>(assign.target.get())) {
+		const Symbol* symbol = Current().Lookup(ident->name);
+		if (symbol) {
+			ident->symbolId = symbol->id;
+			ident->isGlobal = (symbol->kind == SymbolKind::Global);
+			mutablePlace = symbol->isMutable;
+		}
+	}
+	else if (auto* member = dynamic_cast<MemberExpr*>(assign.target.get())) {
+		const Type* objType = member->object ? member->object->type : nullptr;
+		if (objType && objType->IsUserType()
+			&& member->fieldIndex >= 0
+			&& member->fieldIndex < static_cast<int>(objType->fields.size()))
+		{
+			mutablePlace = objType->fields[member->fieldIndex].isMutable;
+		}
+	}
+
+	if (assign.op == "++" || assign.op == "--") {
+		if (placeType != mTypes.Int()) {
+			Error(assign.line, assign.column,
+				  "'" + assign.op + "' only works on Int, but this is " + placeType->name);
+			return;
+		}
+		if (!mutablePlace)
+			Error(assign.line, assign.column,
+				  "cannot assign to an immutable value with '" + assign.op + "'");
+		return;
+	}
+
+	if (assign.op == "=") {
+		if (!assign.value) {
+			Error(assign.line, assign.column, "missing value after '='");
+			return;
+		}
+		if (!mutablePlace) {
+			Error(assign.line, assign.column,
+				  "cannot assign to an immutable value; it was declared with 'let'");
+			CheckExpr(assign.value);
+			return;
+		}
+		const Type* valueType = CheckExpr(assign.value, placeType);
+		if (IsError(valueType)) return;
+		if (valueType == mTypes.Void()) {
+			Error(assign.value->line, assign.value->column, "a Void value can't be assigned");
+			return;
+		}
+		if (!Coerce(assign.value, placeType)) {
+			Error(assign.value->line, assign.value->column,
+				  "cannot assign a " + valueType->name + " to a " + placeType->name
+				  + " variable" + ConversionHint(valueType, placeType));
+		}
+		return;
+	}
+
+	const std::string opChar = assign.op.substr(0, 1);
+	if (!mutablePlace) {
+		Error(assign.line, assign.column,
+			  "cannot assign to an immutable value with '" + assign.op + "'");
+		if (assign.value) CheckExpr(assign.value);
+		return;
+	}
+	if (!assign.value) {
+		Error(assign.line, assign.column, "'" + assign.op + "' needs a value");
+		return;
+	}
+
+	const Type* valueType = CheckExpr(assign.value);
+	if (IsError(valueType)) return;
+	if (valueType == mTypes.Void()) {
+		Error(assign.value->line, assign.value->column, "a Void value can't be used in '" + assign.op + "'");
+		return;
+	}
+
+	const Type* result = BinaryResult(opChar, placeType, valueType);
+	if (!result) {
+		Error(assign.line, assign.column,
+			  "operator '" + assign.op + "' cannot be applied to "
+			  + placeType->name + " and " + valueType->name);
+		return;
+	}
+
+	if (result != placeType) {
+		Error(assign.line, assign.column,
+			  "the result of '" + assign.op + "' is " + result->name
+			  + ", but the target is " + placeType->name
+			  + "; that would silently lose information");
+		return;
+	}
+
+	if (placeType == mTypes.Float() && valueType == mTypes.Int())
+		Widen(assign.value);
+}
+
+void SemanticAnalyzer::CheckIf(IfStatement& stmt)
+{
+	const Type* condType = CheckExpr(stmt.condition);
+	if (!IsError(condType) && condType != mTypes.Bool())
+		Error(stmt.condition->line, stmt.condition->column,
+			  "an 'if' condition must be Bool, but this is " + condType->name);
+
+	if (stmt.thenBranch) CheckStatement(*stmt.thenBranch);
+	if (stmt.elseBranch) CheckStatement(*stmt.elseBranch);
+}
+
+void SemanticAnalyzer::CheckWhile(WhileStatement& stmt)
+{
+	const Type* condType = CheckExpr(stmt.condition);
+	if (!IsError(condType) && condType != mTypes.Bool())
+		Error(stmt.condition->line, stmt.condition->column,
+			  "a 'while' condition must be Bool, but this is " + condType->name);
+
+	if (stmt.body) {
+		mLoopDepth++;
+		CheckStatement(*stmt.body);
+		mLoopDepth--;
+	}
+}
+
+void SemanticAnalyzer::CheckFor(ForStatement& stmt)
+{
+	PushScope();
+
+	if (stmt.init) CheckStatement(*stmt.init);
+
+	if (stmt.condition) {
+		const Type* condType = CheckExpr(stmt.condition);
+		if (!IsError(condType) && condType != mTypes.Bool())
+			Error(stmt.condition->line, stmt.condition->column,
+				  "a 'for' condition must be Bool, but this is " + condType->name);
+	}
+
+	if (stmt.step) CheckStatement(*stmt.step);
+
+	if (stmt.body) {
+		mLoopDepth++;
+		CheckStatement(*stmt.body);
+		mLoopDepth--;
+	}
+
+	PopScope();
+}
+
+void SemanticAnalyzer::CheckForRange(ForRange& stmt)
+{
+	const Type* startType = CheckExpr(stmt.start);
+	const Type* endType = CheckExpr(stmt.end);
+
+	if (!IsError(startType) && startType != mTypes.Int())
+		Error(stmt.start->line, stmt.start->column,
+			  "the start of a range must be Int, but this is " + startType->name);
+	if (!IsError(endType) && endType != mTypes.Int())
+		Error(stmt.end->line, stmt.end->column,
+			  "the end of a range must be Int, but this is " + endType->name);
+
+	PushScope();
+
+	Symbol counter{ SymbolKind::Variable, stmt.name, mTypes.Int(), true,
+			stmt.line, stmt.column, mNextSymbolId++ };
+	Current().Declare(counter);
+
+	if (stmt.body) {
+		mLoopDepth++;
+		CheckStatement(*stmt.body);
+		mLoopDepth--;
+	}
+
+	PopScope();
+}
+
+void SemanticAnalyzer::CheckReturn(ReturnStatement& stmt)
+{
+	if (!mInFunction) {
+		Error(stmt.line, stmt.column, "'return' is only allowed inside a function");
+		if (stmt.value) CheckExpr(stmt.value);
+		return;
+	}
+
+	if (mCurrentReturnType == mTypes.Void() || mCurrentReturnType == nullptr) {
+		if (stmt.value) {
+			const Type* valueType = CheckExpr(stmt.value);
+			if (!IsError(valueType))
+				Error(stmt.value->line, stmt.value->column,
+					  "this function returns Void, but you wrote 'return <value>'");
+		}
+		return;
+	}
+
+	if (!stmt.value) {
+		Error(stmt.line, stmt.column,
+			  "this function returns " + mCurrentReturnType->name
+			  + ", but you wrote 'return' with no value");
+		return;
+	}
+
+	const Type* valueType = CheckExpr(stmt.value, mCurrentReturnType);
+	if (IsError(valueType)) return;
+	if (valueType == mTypes.Void()) {
+		Error(stmt.value->line, stmt.value->column, "a Void value can't be returned");
+		return;
+	}
+	if (!Coerce(stmt.value, mCurrentReturnType)) {
+		Error(stmt.value->line, stmt.value->column,
+			  "cannot return a " + valueType->name + " from a function that returns "
+			  + mCurrentReturnType->name + ConversionHint(valueType, mCurrentReturnType));
 	}
 }
 
