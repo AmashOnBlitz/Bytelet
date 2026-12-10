@@ -8,6 +8,8 @@ const char* StageName(Stage stage)
 		return "parser";
 	if (stage == Stage::Semantic)
 		return "semantic";
+	if (stage == Stage::Codegen)
+		return "codegen";
 
 	return "runtime";
 }

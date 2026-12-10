@@ -442,6 +442,9 @@ void SemanticAnalyzer::CheckBodies(std::vector<StatementPointer>& program)
 			continue;
 		}
 
+		if (dynamic_cast<VarDeclStatement*>(statement.get()))
+			continue;
+
 		CheckStatement(*statement);
 	}
 }
@@ -467,13 +470,15 @@ void SemanticAnalyzer::CheckFunctionBody(FunctionStatement& function, const Type
 	if (owner) {
 		Symbol selfSym{ SymbolKind::Parameter, "self", owner, true, function.line, function.column, mNextSymbolId++ };
 		Current().Declare(selfSym);
+		function.selfId = selfSym.id;
 		mAssigned.insert(selfSym.id);
 	}
 
-	for (const Parameter& param : function.params) {
+	for (Parameter& param : function.params) {
 		const Type* type = ResolveType(param.typeName, function.line, function.column, false);
 		Symbol symbol{ SymbolKind::Parameter, param.name, type, true, function.line, function.column, mNextSymbolId++ };
 		Current().Declare(symbol);
+		param.symbolId = symbol.id;
 		mAssigned.insert(symbol.id);
 	}
 
@@ -812,6 +817,7 @@ void SemanticAnalyzer::CheckForRange(ForRange& stmt)
 	Symbol counter{ SymbolKind::Variable, stmt.name, mTypes.Int(), true,
 			stmt.line, stmt.column, mNextSymbolId++ };
 	Current().Declare(counter);
+	stmt.symbolId = counter.id;
 	mAssigned.insert(counter.id);
 
 	if (stmt.body) {

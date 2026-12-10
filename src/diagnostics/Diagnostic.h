@@ -8,6 +8,7 @@ enum class Stage {
 	Lexer,
 	Parser,
 	Semantic,
+	Codegen,
 	Runtime 
 };
 
