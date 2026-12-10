@@ -1,0 +1,22 @@
+fn fib(n: Int) -> Int {
+    if (n < 2) return n;
+    return fib(n - 1) + fib(n - 2);
+}
+
+fn main() -> Int {
+    for (var i in 5..1) print(i);
+    var n = 0;
+    for (var i in 9223372036854775806..9223372036854775807) n++;
+    print(n);
+    for (var i in 0..3) {
+        for (var j in 0..3) {
+            if (j == 2) break;
+            if (i == 1) continue;
+            write(i * 10 + j);
+            write(1.0);
+        }
+    }
+    print();
+    print(fib(30));
+    return 0;
+}

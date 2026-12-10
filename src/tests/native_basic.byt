@@ -1,0 +1,52 @@
+import "math";
+
+let base = 10;
+var counter: Int = base * 2;
+
+fn add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+
+fn add(a: Float, b: Float) -> Float {
+    return a + b;
+}
+
+fn fact(n: Int) -> Int {
+    if (n <= 1) return 1;
+    return n * fact(n - 1);
+}
+
+fn isEven(n: Int) -> Bool {
+    return n % 2 == 0;
+}
+
+fn main() -> Int {
+    print(add(2, 3));
+    print(add(1.5, 2));
+    print(fact(10));
+    var total = 0;
+    for (var i in 1..10) {
+        if (i == 3) continue;
+        if (i == 8) break;
+        total += i;
+    }
+    print(total);
+    var j = 0;
+    while (j < 5) {
+        j++;
+        if (isEven(j) and j > 1 or false) write(j);
+    }
+    print();
+    for (var k = 0; k < 3; k++) { write(k); write(true); }
+    print();
+    counter -= 5;
+    print(counter);
+    print(3.7 as Int);
+    print(7 as Float / 2);
+    print(-total);
+    print(not isEven(3));
+    print(math.pi);
+    var z: Int; z = 0;
+    z = 4; print(z);
+    return 0;
+}

@@ -107,6 +107,9 @@ llvm_map_components_to_libnames(
     BYTELET_LLVM_LIBS
     Core
     Support
+    Passes
+    Target
+    native
 )
 
 find_program(BYTELET_CLANG_EXECUTABLE
@@ -156,6 +159,10 @@ add_executable(${BYTELET_CLI_NAME}
     src/frontend/Parser.h
     src/frontend/Token.h
     src/frontend/Ast.h
+    src/backend/Backend.h
+    src/backend/Backend.cpp
+    src/backend/CodeGen.h
+    src/backend/CodeGen.cpp
     src/semantic/Type.h
     src/semantic/TypeTable.h
     src/semantic/TypeTable.cpp
@@ -205,6 +212,8 @@ target_include_directories(${BYTELET_CLI_NAME} SYSTEM PRIVATE
 
 target_link_libraries(${BYTELET_CLI_NAME} PRIVATE
     ${BYTELET_LLVM_LIBS}
+    ZLIB::ZLIB
+    zstd::libzstd_static
 )
 
 if (MSVC)
