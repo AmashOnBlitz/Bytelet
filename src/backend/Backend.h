@@ -31,6 +31,7 @@ public:
 		const std::string& object,
 		const std::string& shim,
 		const std::string& output,
+		bool debug,
 		std::string& error
 	);
 

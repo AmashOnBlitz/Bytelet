@@ -1,0 +1,28 @@
+struct Point
+{
+        var x: Int;
+        var y: Int;
+}
+
+fn operator+(a: Point, b: Point) -> Point
+{
+        return Point(a.x + b.x, a.y + b.y);
+}
+
+fn toString(p: Point) -> String
+{
+        return "(${p.x}, ${p.y})";
+}
+
+fn main() -> Int
+{
+        var p = Point(1, 2);
+        var q = Point(3, 4);
+        print("${p}");
+        var r = p + q;
+        print("${r}");
+        var pts = [Point(1, 1), Point(2, 2)];
+        pts[0].x = 99;
+        print(pts[0].x);
+        return 0;
+}

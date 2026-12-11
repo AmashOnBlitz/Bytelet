@@ -553,12 +553,18 @@ StatementPointer Parser::ParseFunction()
 	}
 
 	Expect(TokenType::RParen, "expected ')' after parameters");
-	Expect(
-		TokenType::Arrow,
-		"function '" + fnName
-		+ "' needs a return type: add '-> type'");
 
-	std::string returnType = ParseType(true);
+	std::string returnType;
+	if (fnName == "init") {
+		returnType = "Void";
+	}
+	else {
+		Expect(
+			TokenType::Arrow,
+			"function '" + fnName
+			+ "' needs a return type: add '-> type'");
+		returnType = ParseType(true);
+	}
 
 	StatementPointer body;
 	if (isNative) {

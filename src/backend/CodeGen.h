@@ -8,6 +8,8 @@
 #include <llvm/IR/Intrinsics.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
+#include <llvm/IR/DebugInfoMetadata.h>
+#include <llvm/IR/DIBuilder.h>
 #include "../diagnostics/Diagnostic.h"
 #include "../frontend/Ast.h"
 #include "../semantic/FunctionTable.h"
@@ -15,7 +17,7 @@
 
 class CodeGen {
 public:
-	CodeGen(TypeTable& types, DiagnosticList& diags, const std::string& file);
+	CodeGen(TypeTable& types, DiagnosticList& diags, const std::string& file, bool debug);
 
 	bool Generate(std::vector<StatementPointer>& program);
 	std::unique_ptr<llvm::Module> TakeModule();
@@ -33,6 +35,16 @@ private:
 	llvm::StructType* ArrayHeader();
 	llvm::Value* SizeOf(llvm::Type* type);
 	llvm::Value* NewArray(llvm::Type* element, llvm::Value* count);
+	llvm::Value* ArrayLength(llvm::Value* array);
+	llvm::Value* ArrayDataPtr(llvm::Value* array);
+	llvm::Value* ArrayElementSize(const Type* element, int line, int column);
+	llvm::Value* ArrayMethod(
+		const std::string& name,
+		llvm::Value* array,
+		const std::vector<llvm::Value*>& args,
+		const Type* elementType,
+		int line,
+		int column);
 
 	llvm::Function* FunctionFor(const FunctionSymbol& symbol, int line, int column);
 	llvm::FunctionCallee RuntimeFunction(
@@ -43,6 +55,7 @@ private:
 	llvm::Constant* StringConstant(const std::string& text);
 	llvm::Value* ZeroValue(const Type* type, int line, int column);
 	void StoreLine(int line);
+	void SetLoc(int line, int column);
 	llvm::FunctionCallee PanicFunction();
 	llvm::BasicBlock* Block(const std::string& name);
 	llvm::AllocaInst* EntryAlloca(llvm::Type* type, const std::string& name);
@@ -121,9 +134,13 @@ private:
 	TypeTable& mTypes;
 	DiagnosticList& mDiags;
 	std::string mFile;
+	bool mDebug;
 	llvm::LLVMContext mContext;
 	std::unique_ptr<llvm::Module> mModule;
 	llvm::IRBuilder<> mBuilder;
+	llvm::DIBuilder* mDbg = nullptr;
+	llvm::DIFile* mDbgFile = nullptr;
+	llvm::DICompileUnit* mDbgCu = nullptr;
 	llvm::Function* mCurrent = nullptr;
 	llvm::Function* mGlobalInit = nullptr;
 	std::map<int, llvm::Value*> mLocals;

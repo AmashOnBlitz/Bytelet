@@ -121,6 +121,7 @@ bool Backend::Link(
 	const std::string& object,
 	const std::string& shim,
 	const std::string& output,
+	bool debug,
 	std::string& error)
 {
 	std::string compiler(bytelet::build::CLANGXX);
@@ -135,6 +136,41 @@ bool Backend::Link(
 
 	const std::string sourceDir(bytelet::build::SOURCEDIR);
 	const std::string runtimeDir = sourceDir + "/backend/runtime/";
+	const std::string runtimeCpp = runtimeDir + "Runtime.cpp";
+
+	std::filesystem::path cacheDir = std::filesystem::temp_directory_path() / "bytelite-cache";
+	std::filesystem::create_directories(cacheDir);
+
+	auto write_mtime = [](const std::string& path) -> std::filesystem::file_time_type {
+		std::error_code ec;
+		auto t = std::filesystem::last_write_time(path, ec);
+		if (ec) return std::filesystem::file_time_type::min();
+		return t;
+	};
+	auto runtimeHeaderMtime = write_mtime(runtimeDir + "Runtime.h");
+	auto runtimeCppMtime = write_mtime(runtimeCpp);
+
+	std::string runtimeKey = "Runtime_" + std::to_string(runtimeCppMtime.time_since_epoch().count())
+		+ "_" + std::to_string(runtimeHeaderMtime.time_since_epoch().count())
+		+ (debug ? "_g" : "") + ".o";
+	std::filesystem::path runtimeObj = cacheDir / runtimeKey;
+
+	if (!std::filesystem::exists(runtimeObj)) {
+		std::vector<std::string> rc = {
+			compiler, "-std=c++20", "-c", "-O1",
+			runtimeCpp,
+			"-I", sourceDir,
+			"-o", runtimeObj.string()
+		};
+		if (debug) rc.push_back("-g");
+		std::vector<llvm::StringRef> rargs(rc.begin(), rc.end());
+		std::string msg;
+		int rc2 = llvm::sys::ExecuteAndWait(compiler, rargs, std::nullopt, {}, 0, 0, &msg);
+		if (rc2 != 0) {
+			error = "compiling runtime failed: " + (msg.empty() ? "clang++ error" : msg);
+			return false;
+		}
+	}
 
 	const std::string shimPath = output + ".shim.cpp";
 	{
@@ -153,12 +189,13 @@ bool Backend::Link(
 		"-w",
 		object,
 		shimPath,
-		runtimeDir + "Runtime.cpp",
+		runtimeObj.string(),
 		"-I",
 		sourceDir,
 		"-o",
 		output
 	};
+	if (debug) words.push_back("-g");
 	std::vector<llvm::StringRef> arguments(words.begin(), words.end());
 
 	std::string message;

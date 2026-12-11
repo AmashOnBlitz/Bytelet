@@ -134,16 +134,16 @@ public:
 //
 //class CallExpr : public Expression {
 //public:
-//	ExpressionPointer callee;
-//	std::vector<ExpressionPointer> args;
-//	CallExpr(ExpressionPointer c, std::vector<ExpressionPointer> a, int l, int col)
-//		: Expression(l, col), callee(std::move(c)), args(std::move(a)) {
-//	}
-//	OVERRIDE__TO_STRING__FUNCTION{
-//		std::string s = "(call " + callee->ToString();
-//		for (const auto& a : args) s += " " + a->ToString();
-//		return s + ")";
-//	}
+//      ExpressionPointer callee;
+//      std::vector<ExpressionPointer> args;
+//      CallExpr(ExpressionPointer c, std::vector<ExpressionPointer> a, int l, int col)
+//              : Expression(l, col), callee(std::move(c)), args(std::move(a)) {
+//      }
+//      OVERRIDE__TO_STRING__FUNCTION{
+//              std::string s = "(call " + callee->ToString();
+//              for (const auto& a : args) s += " " + a->ToString();
+//              return s + ")";
+//      }
 //};
 
 class IndexExpr : public Expression {
@@ -441,6 +441,7 @@ public:
 	bool isPrivate = false;
 	const FunctionSymbol* target = nullptr;
 	const Type* constructs = nullptr;
+	std::string arrayMethod;
 	CallExpr(ExpressionPointer c, std::vector<ExpressionPointer> a,
 			 std::vector<std::string> ta, int l, int col)
 		: Expression(l, col), callee(std::move(c)), args(std::move(a)), typeArgs(std::move(ta)) {
@@ -528,6 +529,7 @@ public:
 class ImportStatement : public Statement {
 public:
 	std::string path;
+	bool isUserModule = false;
 	ImportStatement(std::string p, int l, int c) : Statement(l, c), path(std::move(p)) {}
 	OVERRIDE__TO_STRING__FUNCTION{
 		return "(import \"" + path + "\")";

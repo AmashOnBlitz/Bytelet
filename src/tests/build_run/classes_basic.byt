@@ -1,0 +1,51 @@
+class Player
+{
+        var name: String;
+        var score: Int;
+        var history: Int[];
+
+        fn init(name: String, score: Int)
+        {
+                self.name = name;
+                self.score = score;
+                self.history = [];
+        }
+
+        fn addScore(points: Int) -> Int
+        {
+                self.score += points;
+                self.history.push(points);
+                return self.score;
+        }
+
+        fn total() -> Int
+        {
+                var sum = 0;
+                for (var i = 0; i < self.history.length(); i++) {
+                        sum += self.history[i];
+                }
+                return sum;
+        }
+}
+
+fn bump(p: Player) -> Int
+{
+        return p.addScore(10);
+}
+
+fn main() -> Int
+{
+        var p = Player("Amash", 100);
+        print(p.name);
+        print(p.score);
+        p.addScore(5);
+        print(p.score);
+        var q = p;
+        q.addScore(3);
+        print(p.score);
+        print(bump(p));
+        print(p.score);
+        print(p.total());
+        print(p.history.length());
+        return 0;
+}

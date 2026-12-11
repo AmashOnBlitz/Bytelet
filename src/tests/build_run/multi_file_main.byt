@@ -1,0 +1,11 @@
+import "multi_file_lib";
+
+fn main() -> Int
+{
+        var c = Counter(10);
+        print(c.value());
+        c.step(5);
+        print(c.value());
+        print(double(c.value()));
+        return 0;
+}

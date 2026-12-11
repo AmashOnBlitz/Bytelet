@@ -133,6 +133,7 @@ void SemanticAnalyzer::Analyze(std::vector<StatementPointer>& program)
 	DeclareTypes(program);
 	DeclareFields();
 	DeclareFunctions(program);
+	CheckClassInit();
 	DeclareGlobals(program);
 
 	CheckBodies(program);
@@ -150,6 +151,11 @@ void SemanticAnalyzer::DeclareImports(std::vector<StatementPointer>& program)
 	for (auto& statement : program) {
 		auto* imp = dynamic_cast<ImportStatement*>(statement.get());
 		if (!imp) continue;
+
+		if (imp->isUserModule) {
+			mImported.insert(imp->path);
+			continue;
+		}
 
 		if (!KnownLibrary(imp->path)) {
 			Error(imp->line, imp->column,
@@ -260,6 +266,26 @@ void SemanticAnalyzer::DeclareFunctions(std::vector<StatementPointer>& program)
 	}
 }
 
+void SemanticAnalyzer::CheckClassInit()
+{
+	for (auto& entry : mDeclaredTypes) {
+		const Type* type = entry.second;
+		if (type->kind != TypeKind::Class) continue;
+
+		bool hasInit = false;
+		for (const FunctionSymbol* fn : mFunctions.FindByName("init")) {
+			if (fn->isMethod && fn->owner == type) {
+				hasInit = true;
+				break;
+			}
+		}
+		if (!hasInit) {
+			Error(entry.first->line, entry.first->column,
+				  "class '" + type->name + "' must declare 'fn init(...)'");
+		}
+	}
+}
+
 void SemanticAnalyzer::DeclareFunction(FunctionStatement& function)
 {
 	if (function.isNative && !mAllowNative) {
@@ -356,6 +382,12 @@ void SemanticAnalyzer::DeclareMethod(FunctionStatement& function, const Type* ty
 	const Type* returnType = ResolveType(function.returnType, function.line, function.column, true);
 	if (IsError(returnType)) ok = false;
 	if (!ok) return;
+
+	if (function.name == "init" && returnType != mTypes.Void()) {
+		Error(function.line, function.column,
+			  "fn init must return Void; a constructor builds the object, it does not return a value");
+		return;
+	}
 
 	FunctionSymbol symbol;
 	symbol.name = function.name;
@@ -601,6 +633,11 @@ void SemanticAnalyzer::CheckAssign(AssignStatement& assign)
 	}
 	else if (auto* member = dynamic_cast<MemberExpr*>(assign.target.get())) {
 		const Type* objType = member->object ? member->object->type : nullptr;
+		if (objType && objType->kind == TypeKind::Array && member->fieldIndex == -2) {
+			Error(assign.line, assign.column,
+				  "cannot assign to 'length'; it is read-only (use resize(n) to change the size)");
+			return;
+		}
 		if (objType && objType->IsUserType()
 			&& member->fieldIndex >= 0
 			&& member->fieldIndex < static_cast<int>(objType->fields.size()))
@@ -1230,6 +1267,10 @@ const Type* SemanticAnalyzer::CheckCall(CallExpr& call)
 
 		const Type* objType = CheckExpr(member->object);
 		if (IsError(objType)) return mTypes.Error();
+
+		if (objType->kind == TypeKind::Array)
+			return CheckArrayMethod(call, objType->element, argTypes);
+
 		if (!objType->IsUserType()) {
 			Error(call.line, call.column,
 				  "a value of type " + objType->name + " has no methods");
@@ -1242,8 +1283,9 @@ const Type* SemanticAnalyzer::CheckCall(CallExpr& call)
 
 		std::vector<const FunctionSymbol*> pool;
 		for (const FunctionSymbol* fn : mFunctions.FindByName(member->name)) {
-			if (fn->isMethod && fn->owner == objType)
-				pool.push_back(fn);
+			if (!fn->isMethod || fn->owner != objType) continue;
+			if (fn->name == "init") continue;
+			pool.push_back(fn);
 		}
 
 		if (pool.empty()) {
@@ -1365,33 +1407,192 @@ const Type* SemanticAnalyzer::CallByName(
 
 const Type* SemanticAnalyzer::CheckConstructor(CallExpr& call, const Type* type, bool argsOk)
 {
-	if (type->kind == TypeKind::Class) {
-		Error(call.line, call.column, "class constructors are not supported yet");
-		return mTypes.Error();
-	}
-
 	call.constructs = type;
 	if (!argsOk) return type;
 
-	if (call.args.size() != type->fields.size()) {
-		Error(call.line, call.column,
-			  "'" + type->name + "' needs " + std::to_string(type->fields.size())
-			  + " value(s), one per field, but got " + std::to_string(call.args.size()));
+	if (type->kind == TypeKind::Struct) {
+		if (call.args.size() != type->fields.size()) {
+			Error(call.line, call.column,
+				  "'" + type->name + "' needs " + std::to_string(type->fields.size())
+				  + " value(s), one per field, but got " + std::to_string(call.args.size()));
+			return type;
+		}
+		for (std::size_t i = 0; i < call.args.size(); i++) {
+			const Type* fieldType = type->fields[i].type;
+			const Type* argType = call.args[i]->type;
+			if (IsError(fieldType)) continue;
+			if (!Coerce(call.args[i], fieldType)) {
+				Error(call.args[i]->line, call.args[i]->column,
+					  "field '" + type->fields[i].name + "' of '" + type->name + "' is " + fieldType->name
+					  + ", but this value is " + argType->name + ConversionHint(argType, fieldType));
+			}
+		}
 		return type;
 	}
 
-	for (std::size_t i = 0; i < call.args.size(); i++) {
-		const Type* fieldType = type->fields[i].type;
-		const Type* argType = call.args[i]->type;
-		if (IsError(fieldType)) continue;
+	// class
+	std::vector<const FunctionSymbol*> inits;
+	for (const FunctionSymbol* fn : mFunctions.FindByName("init")) {
+		if (fn->isMethod && fn->owner == type)
+			inits.push_back(fn);
+	}
 
-		if (!Coerce(call.args[i], fieldType)) {
-			Error(call.args[i]->line, call.args[i]->column,
-				  "field '" + type->fields[i].name + "' of '" + type->name + "' is " + fieldType->name
-				  + ", but this value is " + argType->name + ConversionHint(argType, fieldType));
+	if (inits.empty()) {
+		if (!call.args.empty()) {
+			Error(call.line, call.column,
+				  "class '" + type->name + "' has no 'fn init(...)' but got "
+				  + std::to_string(call.args.size()) + " argument(s)");
+		}
+		return type;
+	}
+
+	std::vector<const Type*> argTypes;
+	for (const auto& arg : call.args) argTypes.push_back(arg->type);
+
+	auto strippedParams = [&](const FunctionSymbol* fn) {
+		return std::vector<const Type*>(fn->params.begin() + 1, fn->params.end());
+	};
+	std::vector<std::pair<const FunctionSymbol*, std::vector<const Type*>>> views;
+	for (const FunctionSymbol* fn : inits)
+		views.push_back({ fn, strippedParams(fn) });
+
+	ResolveStatus status = ResolveStatus::NoMatch;
+	const FunctionSymbol* picked = nullptr;
+	std::vector<const FunctionSymbol*> tied;
+	{
+		int bestCost = -1;
+		for (auto& v : views) {
+			if (v.second.size() != argTypes.size()) continue;
+			int cost = 0;
+			bool fits = true;
+			for (std::size_t i = 0; i < argTypes.size(); i++) {
+				const Type* a = argTypes[i];
+				const Type* p = v.second[i];
+				int c;
+				if (a == p) c = 0;
+				else if (a->kind == TypeKind::Int && p->kind == TypeKind::Float) c = 1;
+				else { fits = false; break; }
+				cost += c;
+			}
+			if (!fits) continue;
+			if (bestCost == -1 || cost < bestCost) {
+				bestCost = cost;
+				tied.clear();
+				tied.push_back(v.first);
+			}
+			else if (cost == bestCost) {
+				tied.push_back(v.first);
+			}
+		}
+		if (!tied.empty()) {
+			picked = tied.front();
+			status = tied.size() == 1 ? ResolveStatus::Found : ResolveStatus::Ambiguous;
 		}
 	}
+
+	if (status == ResolveStatus::NoMatch) {
+		std::string message = "no 'init' on '" + type->name + "' matches (" + TypeList(argTypes) + "); candidates: ";
+		for (std::size_t i = 0; i < inits.size(); i++) {
+			if (i > 0) message += ", ";
+			message += type->name + ".init(" + TypeList(strippedParams(inits[i])) + ")";
+		}
+		Error(call.line, call.column, message);
+		return type;
+	}
+	if (status == ResolveStatus::Ambiguous) {
+		Error(call.line, call.column, "constructor for '" + type->name + "' is ambiguous; it fits: ");
+		return type;
+	}
+	for (std::size_t i = 0; i < call.args.size(); i++)
+		Coerce(call.args[i], picked->params[i + 1]);
+	call.target = picked;
 	return type;
+}
+
+const Type* SemanticAnalyzer::CheckArrayMethod(
+	CallExpr& call,
+	const Type* elementType,
+	const std::vector<const Type*>& argTypes)
+{
+	auto* member = dynamic_cast<MemberExpr*>(call.callee.get());
+	call.arrayMethod = member ? member->name : "";
+	const std::string& name = call.arrayMethod;
+	const std::size_t n = argTypes.size();
+
+	auto want = [&](std::size_t count) -> bool {
+		if (n != count) {
+			Error(call.line, call.column,
+				  "array method '" + name + "' takes " + std::to_string(count)
+				  + " argument(s), but got " + std::to_string(n));
+			return false;
+		}
+		return true;
+	};
+
+	if (name == "length") {
+		if (!want(0)) return mTypes.Error();
+		return mTypes.Int();
+	}
+	if (name == "push") {
+		if (!want(1)) return mTypes.Error();
+		if (argTypes[0] != elementType && !(argTypes[0]->IsNumeric() && elementType->IsNumeric())) {
+			Error(call.args[0]->line, call.args[0]->column,
+				  "push needs a " + elementType->name + ", but got " + argTypes[0]->name);
+			return mTypes.Error();
+		}
+		Coerce(call.args[0], elementType);
+		return mTypes.ArrayOf(elementType);
+	}
+	if (name == "pop") {
+		if (!want(0)) return mTypes.Error();
+		return elementType;
+	}
+	if (name == "insert") {
+		if (!want(2)) return mTypes.Error();
+		if (argTypes[0] != mTypes.Int()) {
+			Error(call.args[0]->line, call.args[0]->column,
+				  "insert index must be Int, but got " + argTypes[0]->name);
+			return mTypes.Error();
+		}
+		if (argTypes[1] != elementType && !(argTypes[1]->IsNumeric() && elementType->IsNumeric())) {
+			Error(call.args[1]->line, call.args[1]->column,
+				  "insert needs a " + elementType->name + ", but got " + argTypes[1]->name);
+			return mTypes.Error();
+		}
+		Coerce(call.args[1], elementType);
+		return mTypes.ArrayOf(elementType);
+	}
+	if (name == "remove") {
+		if (!want(1)) return mTypes.Error();
+		if (argTypes[0] != mTypes.Int()) {
+			Error(call.args[0]->line, call.args[0]->column,
+				  "remove index must be Int, but got " + argTypes[0]->name);
+			return mTypes.Error();
+		}
+		return mTypes.ArrayOf(elementType);
+	}
+	if (name == "resize") {
+		if (!want(1)) return mTypes.Error();
+		if (argTypes[0] != mTypes.Int()) {
+			Error(call.args[0]->line, call.args[0]->column,
+				  "resize needs an Int, but got " + argTypes[0]->name);
+			return mTypes.Error();
+		}
+		return mTypes.ArrayOf(elementType);
+	}
+	if (name == "concat") {
+		if (!want(1)) return mTypes.Error();
+		const Type* arg = argTypes[0];
+		const Type* wantArr = mTypes.ArrayOf(elementType);
+		if (arg != wantArr) {
+			Error(call.args[0]->line, call.args[0]->column,
+				  "concat needs a " + wantArr->name + ", but got " + arg->name);
+			return mTypes.Error();
+		}
+		return wantArr;
+	}
+	Error(call.line, call.column, "arrays have no method '" + name + "'");
+	return mTypes.Error();
 }
 
 const Type* SemanticAnalyzer::CheckIndex(IndexExpr& index)
@@ -1517,6 +1718,17 @@ const Type* SemanticAnalyzer::CheckMember(MemberExpr& member)
 
 	const Type* objectType = CheckExpr(member.object);
 	if (IsError(objectType)) return mTypes.Error();
+
+	if (objectType->kind == TypeKind::Array) {
+		if (member.name == "length") {
+			member.fieldIndex = -2;
+			return mTypes.Int();
+		}
+		Error(member.line, member.column,
+			  "arrays only have a 'length' property; '" + member.name
+			  + "' is not one (use push/pop/insert/remove/resize/concat as methods)");
+		return mTypes.Error();
+	}
 
 	if (objectType->IsUserType()) {
 		for (std::size_t i = 0; i < objectType->fields.size(); i++) {

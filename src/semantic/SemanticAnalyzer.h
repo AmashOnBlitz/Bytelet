@@ -50,6 +50,7 @@ private:
 		const Type* returnType
 	);
 	void DeclareGlobals(std::vector<StatementPointer>& program);
+	void CheckClassInit();
 	bool ContainsByValue(
 		const Type* outer,
 		const Type* wanted,
@@ -102,6 +103,10 @@ private:
 		CallExpr& call,
 		const Type* type,
 		bool argsOk);
+	const Type* CheckArrayMethod(
+		CallExpr& call,
+		const Type* elementType,
+		const std::vector<const Type*>& argTypes);
 	const Type* CheckIndex(IndexExpr& index);
 	const Type* CheckArray(ArrayExpr& array, const Type* expected);
 	const Type* CheckMember(MemberExpr& member);

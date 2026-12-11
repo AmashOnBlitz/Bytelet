@@ -6,6 +6,7 @@
 #include "frontend/Lexer.h"
 #include <sstream>
 #include <vector>
+#include <set>
 #include "frontend/Parser.h"
 #include "semantic/TypeTable.h"
 #include "diagnostics/Diagnostic.h"
@@ -38,9 +39,13 @@ namespace {
 			<< LANGUAGENAME << ' ' << VERSION << " - a small scripting language\n\n"
 			<< "Usage:\n"
 			<< "  " << CLINAME << " <script" << FILEEXTENSION << ">                  Run a script (not implemented yet)\n"
-			<< "  " << CLINAME << " build <script" << FILEEXTENSION << "> [-o <exe>] [-O0..-O3] [--emit-ir]   Compile natively\n"
+			<< "  " << CLINAME << " build <script" << FILEEXTENSION << "> [-o <exe>] [-O0..-O3] [-g] [--emit-ir]   Compile natively\n"
 			<< "  " << CLINAME << " --version                     Print version\n"
-			<< "  " << CLINAME << " --help                        Print this help\n";
+			<< "  " << CLINAME << " --help                        Print this help\n\n"
+			<< "Imports:\n"
+			<< "  import \"math\";                 built-in native library\n"
+			<< "  import \"utils\";                loads utils.byt from the script's directory\n"
+			<< "  import \"sub/helpers\";          loads sub/helpers.byt relative to the script\n";
 	}
 
 	bool ReadFile(const std::string& path, std::string& out) {
@@ -50,6 +55,119 @@ namespace {
 		buff << f.rdbuf();
 		out = buff.str();
 		return true;
+	}
+
+	bool IsNativeLibrary(NativeRegistry& natives, const std::string& name)
+	{
+		for (const NativeFunction& f : natives.Functions())
+			if (f.library == name) return true;
+		for (const NativeConstant& c : natives.Constants())
+			if (c.library == name) return true;
+		return false;
+	}
+
+	std::string ResolveModulePath(const std::string& importPath, const std::string& baseDir)
+	{
+		std::filesystem::path candidate(importPath);
+		if (candidate.has_extension()) {
+			std::filesystem::path full = std::filesystem::path(baseDir) / candidate;
+			if (std::filesystem::exists(full))
+				return std::filesystem::weakly_canonical(full).string();
+			return "";
+		}
+
+		std::filesystem::path withExt = std::filesystem::path(baseDir) / (importPath + ".byt");
+		if (std::filesystem::exists(withExt))
+			return std::filesystem::weakly_canonical(withExt).string();
+
+		std::filesystem::path plain = std::filesystem::path(baseDir) / importPath;
+		if (std::filesystem::exists(plain))
+			return std::filesystem::weakly_canonical(plain).string();
+
+		return "";
+	}
+
+	bool ParseFile(
+		const std::string& path,
+		const std::string& source,
+		DiagnosticList& diags,
+		std::vector<StatementPointer>& out)
+	{
+		Lexer lexer(source);
+		std::vector<Token> tokens = lexer.Tokenize();
+		for (const auto& err : lexer.errors()) {
+			diags.Add(Stage::Lexer, path, err.line, err.column, err.msg);
+		}
+		if (diags.HasErrors())
+			return false;
+
+		Parser parser(tokens);
+		out = parser.ParseProgram();
+		for (const auto& err : parser.Errors()) {
+			diags.Add(Stage::Parser, path, err.line, err.column, err.msg);
+		}
+		return !diags.HasErrors();
+	}
+
+	void LoadModule(
+		const std::string& filePath,
+		const std::string& source,
+		NativeRegistry& natives,
+		DiagnosticList& diags,
+		std::vector<StatementPointer>& program,
+		std::set<std::string>& loaded)
+	{
+		std::string canonical = std::filesystem::weakly_canonical(filePath).string();
+		if (loaded.count(canonical))
+			return;
+		loaded.insert(canonical);
+
+		std::vector<StatementPointer> own;
+		if (!ParseFile(filePath, source, diags, own))
+			return;
+
+		std::string baseDir = std::filesystem::path(canonical).parent_path().string();
+
+		std::vector<StatementPointer> entry;
+		for (auto& stmt : own) {
+			auto* imp = dynamic_cast<ImportStatement*>(stmt.get());
+			if (!imp) {
+				entry.push_back(std::move(stmt));
+				continue;
+			}
+
+			if (IsNativeLibrary(natives, imp->path)) {
+				entry.push_back(std::move(stmt));
+				continue;
+			}
+
+			std::string resolved = ResolveModulePath(imp->path, baseDir);
+			if (resolved.empty()) {
+				diags.Add(Stage::Semantic, filePath, imp->line, imp->column,
+					"cannot find module '" + imp->path + "'; no such file in " + baseDir);
+				imp->isUserModule = true;
+				entry.push_back(std::move(stmt));
+				continue;
+			}
+
+			std::string moduleSource;
+			if (!ReadFile(resolved, moduleSource)) {
+				diags.Add(Stage::Semantic, filePath, imp->line, imp->column,
+					"cannot open module file '" + resolved + "'");
+				imp->isUserModule = true;
+				entry.push_back(std::move(stmt));
+				continue;
+			}
+
+			LoadModule(resolved, moduleSource, natives, diags, program, loaded);
+
+			imp->isUserModule = true;
+			imp->path = std::filesystem::path(resolved).stem().string();
+			entry.push_back(std::move(stmt));
+		}
+
+		for (auto& stmt : entry)
+			program.push_back(std::move(stmt));
 	}
 }
 
@@ -206,6 +324,7 @@ struct BuildOptions {
 	bool emitIr = false;
 	bool levelGiven = false;
 	OptLevel level = OptLevel::O2;
+	bool debug = false;
 };
 
 bool RunFrontend(
@@ -217,23 +336,13 @@ bool RunFrontend(
 	DiagnosticList& diags,
 	std::vector<StatementPointer>& program)
 {
-	Lexer lexer(source);
-	std::vector<Token> tokens = lexer.Tokenize();
-	for (const auto& err : lexer.errors()) {
-		diags.Add(Stage::Lexer, path, err.line, err.column, err.msg);
-	}
-	if (diags.HasErrors())
-		return false;
-
-	Parser parser(tokens);
-	program = parser.ParseProgram();
-	for (const auto& err : parser.Errors()) {
-		diags.Add(Stage::Parser, path, err.line, err.column, err.msg);
-	}
-	if (diags.HasErrors())
-		return false;
-
 	RegisterStdLib(natives, types);
+
+	std::set<std::string> loaded;
+	LoadModule(path, source, natives, diags, program, loaded);
+	if (diags.HasErrors())
+		return false;
+
 	SemanticAnalyzer analyzer(types, natives, functions, diags, path);
 	analyzer.Analyze(program);
 	return !diags.HasErrors();
@@ -259,6 +368,9 @@ int BuildProgram(const std::string& path, int argc, char* argv[], int first)
 			options.level = static_cast<OptLevel>(option[2] - '0');
 			options.levelGiven = true;
 		}
+		else if (option == "-g") {
+			options.debug = true;
+		}
 		else {
 			std::cerr << "error: unknown build option '" << option << "'\n";
 			return EXITUSAGE;
@@ -281,7 +393,7 @@ int BuildProgram(const std::string& path, int argc, char* argv[], int first)
 		return EXITDATAERR;
 	}
 
-	CodeGen codegen(types, diags, path);
+	CodeGen codegen(types, diags, path, options.debug);
 	if (!codegen.Generate(program)) {
 		diags.Print(std::cerr, source);
 		return EXITDATAERR;
@@ -334,7 +446,7 @@ int BuildProgram(const std::string& path, int argc, char* argv[], int first)
 		return EXITSOFTWARE;
 	}
 
-	const bool linked = backend.Link(object, shim, options.output, error);
+	const bool linked = backend.Link(object, shim, options.output, options.debug, error);
 	std::filesystem::remove(object);
 	if (!linked) {
 		std::cerr << "error: " << error << "\n";

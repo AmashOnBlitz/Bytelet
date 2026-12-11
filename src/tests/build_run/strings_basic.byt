@@ -1,0 +1,12 @@
+fn main() -> Int
+{
+        var s = "hello";
+        print(s + " world");
+        var n = 42;
+        print("n = ${n}");
+        var f = 3.14;
+        print("pi = ${f}");
+        var b = true;
+        print("flag = ${b}");
+        return 0;
+}

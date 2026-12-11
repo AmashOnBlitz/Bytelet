@@ -9,6 +9,7 @@ struct BlString {
 
 struct BlArray {
 	long long length;
+	long long capacity;
 	void* data;
 };
 
@@ -23,6 +24,13 @@ extern "C" {
 	bool bl_str_eq(const BlString* a, const BlString* b);
 
 	BlArray* bl_array_new(long long length, long long elementSize);
+	void bl_array_reserve(BlArray* array, long long capacity, long long elementSize);
+	void bl_array_push(BlArray* array, const void* element, long long elementSize);
+	void bl_array_pop(BlArray* array, void* out, long long elementSize);
+	void bl_array_insert(BlArray* array, long long index, const void* element, long long elementSize);
+	void bl_array_remove(BlArray* array, long long index, long long elementSize);
+	void bl_array_resize(BlArray* array, long long newLength, long long elementSize);
+	BlArray* bl_array_concat(const BlArray* a, const BlArray* b, long long elementSize);
 }
 
 BlString* MakeString(const std::string& text);

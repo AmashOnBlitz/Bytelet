@@ -1,0 +1,25 @@
+class Counter
+{
+        var count: Int;
+
+        fn init(start: Int)
+        {
+                self.count = start;
+        }
+
+        fn step(n: Int) -> Int
+        {
+                self.count += n;
+                return self.count;
+        }
+
+        fn value() -> Int
+        {
+                return self.count;
+        }
+}
+
+fn double(n: Int) -> Int
+{
+        return n * 2;
+}

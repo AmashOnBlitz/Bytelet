@@ -288,3 +288,69 @@ add_test(
 set_tests_properties(selftest PROPERTIES
     PASS_REGULAR_EXPRESSION "ALL PASSED"
 )
+
+
+# ---- Build-and-run tests ----
+# Each test builds a .byt file to an exe, runs it, and checks the exit code and stdout.
+
+function(bytelite_build_run_test name source expected_exit expected_output)
+    set(test_obj_dir "${CMAKE_CURRENT_BINARY_DIR}/br_${name}")
+    add_test(
+        NAME ${name}
+        COMMAND ${CMAKE_COMMAND}
+            -DCLI=$<TARGET_FILE:${BYTELET_CLI_NAME}>
+            -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/${source}
+            -DEXPECTED_EXIT=${expected_exit}
+            -DEXPECTED_OUTPUT=${expected_output}
+            -DOBJECT_DIR=${test_obj_dir}
+            -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/RunByteliteTest.cmake
+    )
+endfunction()
+
+bytelite_build_run_test(br_arrays_dynamic
+    "src/tests/build_run/arrays_dynamic.byt"
+    0
+    "3
+4
+40
+5
+5
+20
+4
+40
+2
+4
+3
+0
+99
+")
+
+bytelite_build_run_test(br_classes_basic
+    "src/tests/build_run/classes_basic.byt"
+    0
+    "Amash
+100
+105
+108
+118
+118
+18
+3
+")
+
+bytelite_build_run_test(br_structs_basic
+    "src/tests/build_run/structs_basic.byt"
+    0
+    "(1, 2)
+(4, 6)
+99
+")
+
+bytelite_build_run_test(br_strings_basic
+    "src/tests/build_run/strings_basic.byt"
+    0
+    "hello world
+n = 42
+pi = 3.14
+flag = true
+")
