@@ -21,14 +21,43 @@
 #include "backend/Backend.h"
 #include "backend/Shim.h"
 #include "backend/CodeGen.h"
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace {
-	using namespace bytelet::build;
+	using namespace bytelite::build;
 	constexpr int EXITOK = 0;
 	constexpr int EXITUSAGE = 64;
 	constexpr int EXITDATAERR = 65;
 	constexpr int EXITNOINPUT = 66;
 	constexpr int EXITSOFTWARE = 70;
+
+	std::filesystem::path GetExeDir()
+	{
+#ifdef _WIN32
+		wchar_t buffer[MAX_PATH];
+		GetModuleFileNameW(nullptr, buffer, MAX_PATH);
+		return std::filesystem::path(buffer).parent_path();
+#else
+		char buffer[PATH_MAX];
+		ssize_t len = readlink("/proc/self/exe", buffer, sizeof(buffer) - 1);
+		if (len != -1) {
+			buffer[len] = '\0';
+			return std::filesystem::path(buffer).parent_path();
+		}
+		return std::filesystem::current_path();
+#endif
+	}
+
+	std::string GetInstallDir()
+	{
+		std::filesystem::path exeDir = GetExeDir();
+		std::filesystem::path installDir = exeDir / ".." / "share" / "bytelite";
+		if (std::filesystem::exists(installDir))
+			return std::filesystem::weakly_canonical(installDir).string();
+		return "";
+	}
 
 	void printVersion() {
 		std::cout << CLINAME << ' ' << VERSION << "\n";
@@ -38,10 +67,11 @@ namespace {
 		std::cout
 			<< LANGUAGENAME << ' ' << VERSION << " - a small scripting language\n\n"
 			<< "Usage:\n"
-			<< "  " << CLINAME << " <script" << FILEEXTENSION << ">                  Run a script (not implemented yet)\n"
-			<< "  " << CLINAME << " build <script" << FILEEXTENSION << "> [-o <exe>] [-O0..-O3] [-g] [--emit-ir]   Compile natively\n"
+			<< "  " << CLINAME << " build <script" << FILEEXTENSION << "> [-o <exe>] [-O0..-O3] [-g] [--emit-ir]   Compile to native exe\n"
 			<< "  " << CLINAME << " --version                     Print version\n"
 			<< "  " << CLINAME << " --help                        Print this help\n\n"
+			<< "Run mode (bytelite <script>) is not implemented.\n"
+			<< "Use 'bytelite build <script>' to compile.\n\n"
 			<< "Imports:\n"
 			<< "  import \"math\";                 built-in native library\n"
 			<< "  import \"utils\";                loads utils.byt from the script's directory\n"
@@ -68,11 +98,16 @@ namespace {
 
 	std::string ResolveModulePath(const std::string& importPath, const std::string& baseDir)
 	{
+		std::string installDir = GetInstallDir();
 		std::filesystem::path candidate(importPath);
 		if (candidate.has_extension()) {
 			std::filesystem::path full = std::filesystem::path(baseDir) / candidate;
 			if (std::filesystem::exists(full))
 				return std::filesystem::weakly_canonical(full).string();
+
+			std::filesystem::path installFull = std::filesystem::path(installDir) / candidate;
+			if (std::filesystem::exists(installFull))
+				return std::filesystem::weakly_canonical(installFull).string();
 			return "";
 		}
 
@@ -80,9 +115,17 @@ namespace {
 		if (std::filesystem::exists(withExt))
 			return std::filesystem::weakly_canonical(withExt).string();
 
+		std::filesystem::path installWithExt = std::filesystem::path(installDir) / (importPath + ".byt");
+		if (std::filesystem::exists(installWithExt))
+			return std::filesystem::weakly_canonical(installWithExt).string();
+
 		std::filesystem::path plain = std::filesystem::path(baseDir) / importPath;
 		if (std::filesystem::exists(plain))
 			return std::filesystem::weakly_canonical(plain).string();
+
+		std::filesystem::path installPlain = std::filesystem::path(installDir) / importPath;
+		if (std::filesystem::exists(installPlain))
+			return std::filesystem::weakly_canonical(installPlain).string();
 
 		return "";
 	}
@@ -141,10 +184,20 @@ namespace {
 				continue;
 			}
 
+			std::filesystem::path importPath(imp->path);
+			if (!importPath.has_extension() || importPath.extension() != ".byt") {
+				diags.Add(Stage::Semantic, filePath, imp->line, imp->column,
+					"user modules must use .byt extension: import \"" + imp->path + ".byt\"; (std libs like math use bare name)");
+				imp->isUserModule = true;
+				entry.push_back(std::move(stmt));
+				continue;
+			}
+
 			std::string resolved = ResolveModulePath(imp->path, baseDir);
 			if (resolved.empty()) {
+				std::string installDir = GetInstallDir();
 				diags.Add(Stage::Semantic, filePath, imp->line, imp->column,
-					"cannot find module '" + imp->path + "'; no such file in " + baseDir);
+					"cannot find module '" + imp->path + "'; no such file in " + baseDir + " or " + installDir);
 				imp->isUserModule = true;
 				entry.push_back(std::move(stmt));
 				continue;

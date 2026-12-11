@@ -1,0 +1,13 @@
+import "math";
+
+fn sin(x: Float) -> Float
+{
+        return 0.0;
+}
+
+fn main() -> Int
+{
+        print(sin(1.0));
+        print(math.sin(1.0));
+        return 0;
+}

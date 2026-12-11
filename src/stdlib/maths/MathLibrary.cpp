@@ -60,10 +60,10 @@ void RegisterMathLibrary(NativeRegistry& registry, TypeTable& types) {
 	math.Function("round", static_cast<double(*)(double)>(std::round));
 	math.Function("nearbyint", static_cast<double(*)(double)>(std::nearbyint));
 	math.Function("rint", static_cast<double(*)(double)>(std::rint));
-	math.FunctionAs("roundToInt", "bytelet::math::RoundToInt", bytelet::math::RoundToInt);
-	math.FunctionAs("rintToInt", "bytelet::math::RintToInt", bytelet::math::RintToInt);
-	math.FunctionAs("llround", "bytelet::math::RoundToInt", bytelet::math::RoundToInt);
-	math.FunctionAs("llrint", "bytelet::math::RintToInt", bytelet::math::RintToInt);
+	math.FunctionAs("roundToInt", "bytelite::math::RoundToInt", bytelite::math::RoundToInt);
+	math.FunctionAs("rintToInt", "bytelite::math::RintToInt", bytelite::math::RintToInt);
+	math.FunctionAs("llround", "bytelite::math::RoundToInt", bytelite::math::RoundToInt);
+	math.FunctionAs("llrint", "bytelite::math::RintToInt", bytelite::math::RintToInt);
 
 	math.Function("fabs", static_cast<double(*)(double)>(std::fabs));
 	math.Function("fmod", static_cast<double(*)(double, double)>(std::fmod));
@@ -74,7 +74,7 @@ void RegisterMathLibrary(NativeRegistry& registry, TypeTable& types) {
 	math.Function("fdim", static_cast<double(*)(double, double)>(std::fdim));
 	math.Function("copysign", static_cast<double(*)(double, double)>(std::copysign));
 	math.Function("nextafter", static_cast<double(*)(double, double)>(std::nextafter));
-	math.FunctionAs("ldexp", "bytelet::math::Ldexp", bytelet::math::Ldexp);
+	math.FunctionAs("ldexp", "bytelite::math::Ldexp", bytelite::math::Ldexp);
 	math.Function("scalbn", static_cast<double(*)(double, int)>(std::scalbn));
 
 	math.Function("isnan", static_cast<bool(*)(double)>(std::isnan));
@@ -88,22 +88,22 @@ void RegisterMathLibrary(NativeRegistry& registry, TypeTable& types) {
 	math.Function("tgamma", static_cast<double(*)(double)>(std::tgamma));
 	math.Function("lgamma", static_cast<double(*)(double)>(std::lgamma));
 
-	math.FunctionAs("abs", "bytelet::math::Abs", static_cast<long long(*)(long long)>(bytelet::math::Abs));
-	math.FunctionAs("gcd", "bytelet::math::Gcd", bytelet::math::Gcd);
-	math.FunctionAs("lcm", "bytelet::math::Lcm", bytelet::math::Lcm);
-	math.FunctionAs("factorial", "bytelet::math::Factorial", bytelet::math::Factorial);
-	math.FunctionAs("clamp", "bytelet::math::Clamp", static_cast<long long(*)(long long, long long, long long)>(bytelet::math::Clamp));
-	math.FunctionAs("min", "bytelet::math::Min", static_cast<long long(*)(long long, long long)>(bytelet::math::Min));
-	math.FunctionAs("max", "bytelet::math::Max", static_cast<long long(*)(long long, long long)>(bytelet::math::Max));
-	math.FunctionAs("midpoint", "bytelet::math::Midpoint", static_cast<long long(*)(long long, long long)>(bytelet::math::Midpoint));
+	math.FunctionAs("abs", "bytelite::math::Abs", static_cast<long long(*)(long long)>(bytelite::math::Abs));
+	math.FunctionAs("gcd", "bytelite::math::Gcd", bytelite::math::Gcd);
+	math.FunctionAs("lcm", "bytelite::math::Lcm", bytelite::math::Lcm);
+	math.FunctionAs("factorial", "bytelite::math::Factorial", bytelite::math::Factorial);
+	math.FunctionAs("clamp", "bytelite::math::Clamp", static_cast<long long(*)(long long, long long, long long)>(bytelite::math::Clamp));
+	math.FunctionAs("min", "bytelite::math::Min", static_cast<long long(*)(long long, long long)>(bytelite::math::Min));
+	math.FunctionAs("max", "bytelite::math::Max", static_cast<long long(*)(long long, long long)>(bytelite::math::Max));
+	math.FunctionAs("midpoint", "bytelite::math::Midpoint", static_cast<long long(*)(long long, long long)>(bytelite::math::Midpoint));
 
-	math.FunctionAs("abs", "bytelet::math::Abs", static_cast<double(*)(double)>(bytelet::math::Abs));
-	math.FunctionAs("min", "bytelet::math::Min", static_cast<double(*)(double, double)>(bytelet::math::Min));
-	math.FunctionAs("max", "bytelet::math::Max", static_cast<double(*)(double, double)>(bytelet::math::Max));
-	math.FunctionAs("clamp", "bytelet::math::Clamp", static_cast<double(*)(double, double, double)>(bytelet::math::Clamp));
-	math.FunctionAs("midpoint", "bytelet::math::Midpoint", static_cast<double(*)(double, double)>(bytelet::math::Midpoint));
+	math.FunctionAs("abs", "bytelite::math::Abs", static_cast<double(*)(double)>(bytelite::math::Abs));
+	math.FunctionAs("min", "bytelite::math::Min", static_cast<double(*)(double, double)>(bytelite::math::Min));
+	math.FunctionAs("max", "bytelite::math::Max", static_cast<double(*)(double, double)>(bytelite::math::Max));
+	math.FunctionAs("clamp", "bytelite::math::Clamp", static_cast<double(*)(double, double, double)>(bytelite::math::Clamp));
+	math.FunctionAs("midpoint", "bytelite::math::Midpoint", static_cast<double(*)(double, double)>(bytelite::math::Midpoint));
 
-	math.FunctionAs("lerp", "bytelet::math::Lerp", bytelet::math::Lerp);
-	math.FunctionAs("deg_to_rad", "bytelet::math::DegToRad", bytelet::math::DegToRad);
-	math.FunctionAs("rad_to_deg", "bytelet::math::RadToDeg", bytelet::math::RadToDeg);
+	math.FunctionAs("lerp", "bytelite::math::Lerp", bytelite::math::Lerp);
+	math.FunctionAs("deg_to_rad", "bytelite::math::DegToRad", bytelite::math::DegToRad);
+	math.FunctionAs("rad_to_deg", "bytelite::math::RadToDeg", bytelite::math::RadToDeg);
 }

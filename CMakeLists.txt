@@ -144,6 +144,12 @@ message(STATUS "Clang++ executable: ${BYTELET_CLANGXX_EXECUTABLE}")
 message(STATUS "LLD executable: ${BYTELET_LLD_EXECUTABLE}")
 message(STATUS "LLD linker: ${BYTELET_LLD_LINK_EXECUTABLE}")
 
+set(BYTELET_INSTALL_DIR
+    "${CMAKE_INSTALL_PREFIX}/share/bytelite"
+    CACHE PATH
+    "Installation directory for stdlib and user modules"
+)
+
 configure_file(
     src/BuildInfo.h.in
     generated/BuildInfo.h
@@ -287,6 +293,49 @@ add_test(
 
 set_tests_properties(selftest PROPERTIES
     PASS_REGULAR_EXPRESSION "ALL PASSED"
+)
+
+
+# ---- Shadow warning tests ----
+# A user function with the same signature as an imported one warns; other cases stay silent.
+
+add_test(
+    NAME shadow_math_warns
+    COMMAND ${BYTELET_CLI_NAME} build ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/shadow/shadow_math.byt --emit-ir
+)
+
+set_tests_properties(shadow_math_warns PROPERTIES
+    PASS_REGULAR_EXPRESSION "User-defined function sin\\(Float\\) shadows a native function from math"
+)
+
+
+add_test(
+    NAME shadow_prelude_warns
+    COMMAND ${BYTELET_CLI_NAME} build ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/shadow/shadow_prelude.byt --emit-ir
+)
+
+set_tests_properties(shadow_prelude_warns PROPERTIES
+    PASS_REGULAR_EXPRESSION "User-defined function print\\(Int\\) shadows a native function from prelude"
+)
+
+
+add_test(
+    NAME shadow_overload_silent
+    COMMAND ${BYTELET_CLI_NAME} build ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/shadow/shadow_overload.byt --emit-ir
+)
+
+set_tests_properties(shadow_overload_silent PROPERTIES
+    FAIL_REGULAR_EXPRESSION "shadows"
+)
+
+
+add_test(
+    NAME shadow_no_import_silent
+    COMMAND ${BYTELET_CLI_NAME} build ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/shadow/shadow_no_import.byt --emit-ir
+)
+
+set_tests_properties(shadow_no_import_silent PROPERTIES
+    FAIL_REGULAR_EXPRESSION "shadows"
 )
 
 

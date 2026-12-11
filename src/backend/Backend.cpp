@@ -124,7 +124,7 @@ bool Backend::Link(
 	bool debug,
 	std::string& error)
 {
-	std::string compiler(bytelet::build::CLANGXX);
+	std::string compiler(bytelite::build::CLANGXX);
 	if (compiler.empty() || !std::filesystem::exists(compiler)) {
 		auto found = llvm::sys::findProgramByName("clang++");
 		if (!found) {
@@ -134,7 +134,7 @@ bool Backend::Link(
 		compiler = *found;
 	}
 
-	const std::string sourceDir(bytelet::build::SOURCEDIR);
+	const std::string sourceDir(bytelite::build::SOURCEDIR);
 	const std::string runtimeDir = sourceDir + "/backend/runtime/";
 	const std::string runtimeCpp = runtimeDir + "Runtime.cpp";
 

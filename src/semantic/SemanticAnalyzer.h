@@ -26,6 +26,7 @@ public:
 
 private:
 	void Error(int line, int column, const std::string& message);
+	void Warning(int line, int column, const std::string& message);
 	bool IsError(const Type* type) const {
 		return type == mTypes.Error();
 	}

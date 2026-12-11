@@ -71,6 +71,11 @@ void SemanticAnalyzer::Error(int line, int column, const std::string& message)
 	mDiags.Add(Stage::Semantic, mFile, line, column, message);
 }
 
+void SemanticAnalyzer::Warning(int line, int column, const std::string& message)
+{
+	mDiags.AddWarning(Stage::Semantic, mFile, line, column, message);
+}
+
 std::string SemanticAnalyzer::TypeList(const std::vector<const Type*>& types) const
 {
 	std::string text;
@@ -357,6 +362,20 @@ void SemanticAnalyzer::DeclareFunction(FunctionStatement& function)
 		Error(function.line, function.column,
 			  "'" + SignatureOf(symbol) + "' is already defined" + where);
 		return;
+	}
+
+	for (const FunctionSymbol* other : mFunctions.FindByName(function.name)) {
+		if (other == added) continue;
+		if (other->library.empty() || other->isMethod) continue;
+		if (!mImported.contains(other->library)) continue;
+		if (other->params != params) continue;
+
+		std::string kind = other->native ? "a native function from " : "a function from ";
+		std::string impl = other->native ? "native" : "library";
+		Warning(function.line, function.column,
+				"User-defined function " + SignatureOf(*added) + " shadows " + kind + other->library
+				+ ". Consider using " + other->library + "." + function.name
+				+ "() when you intend to call the " + impl + " implementation.");
 	}
 	function.symbol = added;
 }
@@ -853,7 +872,7 @@ void SemanticAnalyzer::CheckForRange(ForRange& stmt)
 	PushScope();
 
 	Symbol counter{ SymbolKind::Variable, stmt.name, mTypes.Int(), true,
-			stmt.line, stmt.column, mNextSymbolId++ };
+					stmt.line, stmt.column, mNextSymbolId++ };
 	Current().Declare(counter);
 	stmt.symbolId = counter.id;
 	mAssigned.insert(counter.id);

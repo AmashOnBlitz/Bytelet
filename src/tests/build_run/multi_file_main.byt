@@ -1,4 +1,4 @@
-import "multi_file_lib";
+import "multi_file_lib.byt";
 
 fn main() -> Int
 {

@@ -1,0 +1,9 @@
+fn print(x: Int)
+{
+}
+
+fn main() -> Int
+{
+        print(1);
+        return 0;
+}
