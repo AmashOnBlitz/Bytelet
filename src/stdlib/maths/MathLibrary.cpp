@@ -1,119 +1,12 @@
 #include "MathLibrary.h"
-#include <cmath>
-#include <limits>
-#include <numbers>
-#include <numeric>
+#include "MathNative.h"
 #include "../../runtime/NativeLibrary.h"
 #include "../../semantic/TypeTable.h"
 #include "../../runtime/Value.h"
 #include "../../runtime/NativeRegistry.h"
 
-namespace bytelet::math {
-
-	long long Abs(long long x) {
-		if (x == std::numeric_limits<long long>::min())
-			throw NativeError{ "abs: integer overflow" };
-		return x < 0 ? -x : x;
-	}
-
-	double Abs(double x) {
-		return std::fabs(x);
-	}
-
-	long long RoundToInt(double x) {
-		if (std::isnan(x) || std::isinf(x))
-			throw NativeError{ "roundToInt: argument must be finite" };
-		double r = std::round(x);
-		if (r < static_cast<double>(std::numeric_limits<long long>::min()) ||
-			r > static_cast<double>(std::numeric_limits<long long>::max()))
-			throw NativeError{ "roundToInt: result out of range" };
-		return static_cast<long long>(r);
-	}
-
-	long long RintToInt(double x) {
-		if (std::isnan(x) || std::isinf(x))
-			throw NativeError{ "rintToInt: argument must be finite" };
-		double r = std::rint(x);
-		if (r < static_cast<double>(std::numeric_limits<long long>::min()) ||
-			r > static_cast<double>(std::numeric_limits<long long>::max()))
-			throw NativeError{ "rintToInt: result out of range" };
-		return static_cast<long long>(r);
-	}
-
-	double Ldexp(double x, long long exp) {
-		if (exp < std::numeric_limits<int>::min() ||
-			exp > std::numeric_limits<int>::max())
-			throw NativeError{ "ldexp: exponent out of range" };
-		return std::ldexp(x, static_cast<int>(exp));
-	}
-
-	long long Clamp(long long x, long long lo, long long hi) {
-		if (lo > hi)
-			throw NativeError{ "clamp: low > high" };
-		return x < lo ? lo : (x > hi ? hi : x);
-	}
-
-	double Clamp(double x, double lo, double hi) {
-		if (lo > hi)
-			throw NativeError{ "clamp: low > high" };
-		return x < lo ? lo : (x > hi ? hi : x);
-	}
-
-	long long Min(long long a, long long b) { return a < b ? a : b; }
-	long long Max(long long a, long long b) { return a > b ? a : b; }
-	double Min(double a, double b) { return std::fmin(a, b); }
-	double Max(double a, double b) { return std::fmax(a, b); }
-
-}  // namespace bytelet::math
-
-namespace {
-
-	long long GcdInt(long long a, long long b) {
-		if (a == 0 && b == 0) return 0;
-		long long aa = a < 0 ? -a : a;
-		long long bb = b < 0 ? -b : b;
-		return std::gcd<long long, long long>(aa, bb);
-	}
-
-	long long LcmInt(long long a, long long b) {
-		if (a == 0 || b == 0) return 0;
-		long long aa = a < 0 ? -a : a;
-		long long bb = b < 0 ? -b : b;
-		return (aa / std::gcd<long long, long long>(aa, bb)) * bb;
-	}
-
-	long long FactorialInt(long long n) {
-		if (n < 0) throw NativeError{ "factorial: argument must be non-negative" };
-		if (n > 20) throw NativeError{ "factorial: argument too large (max 20)" };
-		long long result = 1;
-		for (long long i = 2; i <= n; ++i) result *= i;
-		return result;
-	}
-
-	long long MidpointInt(long long a, long long b) {
-		return std::midpoint<long long>(a, b);
-	}
-
-	double MidpointFloat(double a, double b) {
-		return std::midpoint<double>(a, b);
-	}
-
-	double LerpFloat(double a, double b, double t) {
-		return std::lerp(a, b, t);
-	}
-
-	double DegToRad(double degrees) {
-		return degrees * (std::numbers::pi_v<double> / 180.0);
-	}
-
-	double RadToDeg(double radians) {
-		return radians * (180.0 / std::numbers::pi_v<double>);
-	}
-
-}
-
 void RegisterMathLibrary(NativeRegistry& registry, TypeTable& types) {
-	NativeLibrary math(registry, types, "math", "<cmath>", "std::");
+	NativeLibrary math(registry, types, "math", "<cmath>;\"stdlib/maths/MathNative.h\"", "std::");
 	const Type* F = types.Float();
 
 	math.Constant("pi", F, Value::Float(std::numbers::pi_v<double>), "std::numbers::pi");
@@ -159,7 +52,7 @@ void RegisterMathLibrary(NativeRegistry& registry, TypeTable& types) {
 	math.Function("log10", static_cast<double(*)(double)>(std::log10));
 	math.Function("log1p", static_cast<double(*)(double)>(std::log1p));
 	math.Function("hypot", static_cast<double(*)(double, double)>(std::hypot));
-	math.Function("hypot3", static_cast<double(*)(double, double, double)>(std::hypot));
+	math.FunctionAs("hypot3", "std::hypot", static_cast<double(*)(double, double, double)>(std::hypot));
 
 	math.Function("ceil", static_cast<double(*)(double)>(std::ceil));
 	math.Function("floor", static_cast<double(*)(double)>(std::floor));
@@ -196,21 +89,21 @@ void RegisterMathLibrary(NativeRegistry& registry, TypeTable& types) {
 	math.Function("lgamma", static_cast<double(*)(double)>(std::lgamma));
 
 	math.FunctionAs("abs", "bytelet::math::Abs", static_cast<long long(*)(long long)>(bytelet::math::Abs));
-	math.Function("gcd", GcdInt);
-	math.Function("lcm", LcmInt);
-	math.Function("factorial", FactorialInt);
+	math.FunctionAs("gcd", "bytelet::math::Gcd", bytelet::math::Gcd);
+	math.FunctionAs("lcm", "bytelet::math::Lcm", bytelet::math::Lcm);
+	math.FunctionAs("factorial", "bytelet::math::Factorial", bytelet::math::Factorial);
 	math.FunctionAs("clamp", "bytelet::math::Clamp", static_cast<long long(*)(long long, long long, long long)>(bytelet::math::Clamp));
 	math.FunctionAs("min", "bytelet::math::Min", static_cast<long long(*)(long long, long long)>(bytelet::math::Min));
 	math.FunctionAs("max", "bytelet::math::Max", static_cast<long long(*)(long long, long long)>(bytelet::math::Max));
-	math.Function("midpoint", MidpointInt);
+	math.FunctionAs("midpoint", "bytelet::math::Midpoint", static_cast<long long(*)(long long, long long)>(bytelet::math::Midpoint));
 
 	math.FunctionAs("abs", "bytelet::math::Abs", static_cast<double(*)(double)>(bytelet::math::Abs));
 	math.FunctionAs("min", "bytelet::math::Min", static_cast<double(*)(double, double)>(bytelet::math::Min));
 	math.FunctionAs("max", "bytelet::math::Max", static_cast<double(*)(double, double)>(bytelet::math::Max));
 	math.FunctionAs("clamp", "bytelet::math::Clamp", static_cast<double(*)(double, double, double)>(bytelet::math::Clamp));
-	math.Function("midpoint", MidpointFloat);
+	math.FunctionAs("midpoint", "bytelet::math::Midpoint", static_cast<double(*)(double, double)>(bytelet::math::Midpoint));
 
-	math.Function("lerp", LerpFloat);
-	math.Function("deg_to_rad", DegToRad);
-	math.Function("rad_to_deg", RadToDeg);
+	math.FunctionAs("lerp", "bytelet::math::Lerp", bytelet::math::Lerp);
+	math.FunctionAs("deg_to_rad", "bytelet::math::DegToRad", bytelet::math::DegToRad);
+	math.FunctionAs("rad_to_deg", "bytelet::math::RadToDeg", bytelet::math::RadToDeg);
 }

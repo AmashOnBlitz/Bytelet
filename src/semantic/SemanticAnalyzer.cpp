@@ -672,6 +672,7 @@ void SemanticAnalyzer::CheckAssign(AssignStatement& assign)
 		if (userOp) {
 			result = userOp->returnType;
 			Coerce(assign.value, userOp->params[1]);
+			assign.userOperator = userOp;
 		}
 	}
 	if (!result) {

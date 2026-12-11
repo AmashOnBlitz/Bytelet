@@ -29,6 +29,10 @@ private:
 
 	[[noreturn]] void Unsupported(int line, int column, const std::string& what);
 	llvm::Type* LowerType(const Type* type, int line, int column);
+	llvm::StructType* StructFor(const Type* type, int line, int column);
+	llvm::StructType* ArrayHeader();
+	llvm::Value* SizeOf(llvm::Type* type);
+	llvm::Value* NewArray(llvm::Type* element, llvm::Value* count);
 
 	llvm::Function* FunctionFor(const FunctionSymbol& symbol, int line, int column);
 	llvm::FunctionCallee RuntimeFunction(
@@ -43,6 +47,7 @@ private:
 	llvm::BasicBlock* Block(const std::string& name);
 	llvm::AllocaInst* EntryAlloca(llvm::Type* type, const std::string& name);
 	bool Terminated() const;
+	bool Reachable(const llvm::BasicBlock* target) const;
 
 	void DeclareProgram(std::vector<StatementPointer>& program);
 	void EmitGlobals(std::vector<StatementPointer>& program);
@@ -69,7 +74,21 @@ private:
 	llvm::Value* EmitInterpolated(const InterpolatedExpr& interp);
 	llvm::Value* EmitText(const Expression& expr, const FunctionSymbol* converter);
 	llvm::Value* EmitStringOp(const std::string& op, llvm::Value* left, llvm::Value* right);
+	llvm::Value* EmitArray(const ArrayExpr& array);
+	llvm::Value* EmitIndex(const IndexExpr& index);
+	llvm::Value* EmitMember(const MemberExpr& member);
+	llvm::Value* EmitConstruct(const CallExpr& call);
+	llvm::Value* CallUser(
+		const FunctionSymbol& function,
+		const std::vector<llvm::Value*>& arguments,
+		int line,
+		int column
+	);
+	bool IsPlace(const Expression& expr) const;
 	llvm::Value* Place(const Expression& target);
+	llvm::Value* ObjectPlace(const Expression& object);
+	llvm::Value* ElementPlace(const IndexExpr& index);
+	llvm::Value* FieldPlace(const MemberExpr& member);
 
 	llvm::Value* Arith(
 		const std::string& op,
@@ -110,6 +129,7 @@ private:
 	std::map<int, llvm::Value*> mLocals;
 	std::map<int, llvm::GlobalVariable*> mGlobals;
 	std::map<std::string, llvm::Constant*> mStrings;
+	std::map<const Type*, llvm::StructType*> mStructs;
 	std::vector<LoopTargets> mLoops;
 };
 

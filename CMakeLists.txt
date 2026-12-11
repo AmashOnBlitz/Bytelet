@@ -163,6 +163,8 @@ add_executable(${BYTELET_CLI_NAME}
     src/backend/Backend.cpp
     src/backend/CodeGen.h
     src/backend/CodeGen.cpp
+    src/backend/Shim.h
+    src/backend/Shim.cpp
     src/semantic/Type.h
     src/semantic/TypeTable.h
     src/semantic/TypeTable.cpp
@@ -183,10 +185,13 @@ add_executable(${BYTELET_CLI_NAME}
     src/stdlib/StdLib.cpp
     src/stdlib/prelude/PreludeLibrary.h
     src/stdlib/prelude/PreludeLibrary.cpp
+    src/stdlib/prelude/PreludeNative.h
     src/stdlib/maths/MathLibrary.h
     src/stdlib/maths/MathLibrary.cpp
+    src/stdlib/maths/MathNative.h
     src/stdlib/random/RandomLibrary.h
     src/stdlib/random/RandomLibrary.cpp
+    src/stdlib/random/RandomNative.h
     src/sandbox/NT_Graphic/NTPreprocessor.h
     src/sandbox/NT_Graphic/NTGraphics.h
     src/sandbox/NT_Graphic/Common/Types/Color.h

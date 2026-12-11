@@ -1,0 +1,40 @@
+fn sum(a: Int[], n: Int) -> Int
+{
+	var total = 0;
+	for (var i = 0; i < n; i++) {
+		total += a[i];
+	}
+	return total;
+}
+
+fn make() -> Float[]
+{
+	return [1, 2.5, 3];
+}
+
+fn main() -> Int
+{
+	var nums = [10, 20, 30];
+	print(nums[0]);
+	nums[1] = 50;
+	nums[2] += 5;
+	nums[0]++;
+	print(sum(nums, 3));
+	var grid = [[1, 2], [3, 4]];
+	grid[1][0] = 99;
+	print(grid[1][0] + grid[0][1]);
+	var names = ["a", "bb", "ccc"];
+	print(names[2] + names[1]);
+	print("x ${names[0]} ${nums[1]}");
+	var f = make();
+	print(f[1]);
+	var empty: Int[] = [];
+	var shared = nums;
+	shared[0] = 7;
+	print(nums[0]);
+	var flags = [true, false];
+	print(flags[1]);
+	var unset: String[];
+	print(nums[3]);
+	return 0;
+}

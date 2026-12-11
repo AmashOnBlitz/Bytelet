@@ -20,6 +20,7 @@ struct Diagnostic {
 	int line;
 	int column;
 	std::string message;
+	bool isWarning = false;
 };
 
 class DiagnosticList {
@@ -31,8 +32,19 @@ public:
 		int column,
 		const std::string& message
 	);
-	bool HasErrors() const { 
-		return !mItems.empty(); 
+	void AddWarning(
+		Stage stage,
+		const std::string& file,
+		int line,
+		int column,
+		const std::string& message
+	);
+	bool HasErrors() const {
+		for (const Diagnostic& item : mItems) {
+			if (!item.isWarning)
+				return true;
+		}
+		return false;
 	}
 	std::size_t Count() const { 
 		return mItems.size(); 

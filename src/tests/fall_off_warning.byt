@@ -1,0 +1,26 @@
+fn testInt(i: Int) -> String
+{
+	i = i * (i - 1);
+}
+
+fn ok(i: Int) -> Int
+{
+	if (i > 0) { return 1; } else { return 2; }
+}
+
+fn loop() -> Int
+{
+	while (true) { return 5; }
+}
+
+fn partial(i: Int) -> Int
+{
+	if (i > 0) { return 1; }
+}
+
+fn main() -> Int
+{
+	print("[${testInt(3)}]");
+	print(ok(1) + loop() + partial(0));
+	return 0;
+}

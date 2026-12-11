@@ -1,5 +1,6 @@
 #include "Backend.h"
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <vector>
 #include "BuildInfo.h"
@@ -118,6 +119,7 @@ bool Backend::EmitObject(
 
 bool Backend::Link(
 	const std::string& object,
+	const std::string& shim,
 	const std::string& output,
 	std::string& error)
 {
@@ -134,6 +136,15 @@ bool Backend::Link(
 	const std::string sourceDir(bytelet::build::SOURCEDIR);
 	const std::string runtimeDir = sourceDir + "/backend/runtime/";
 
+	const std::string shimPath = output + ".shim.cpp";
+	{
+		std::ofstream file(shimPath, std::ios::binary);
+		if (!file) {
+			error = "cannot write '" + shimPath + "'";
+			return false;
+		}
+		file << shim;
+	}
 
 	std::vector<std::string> words = {
 		compiler,
@@ -141,10 +152,8 @@ bool Backend::Link(
 		"-O1",
 		"-w",
 		object,
+		shimPath,
 		runtimeDir + "Runtime.cpp",
-		runtimeDir + "Prelude.cpp",
-		runtimeDir + "Math.cpp",
-		runtimeDir + "Random.cpp",
 		"-I",
 		sourceDir,
 		"-o",
@@ -154,6 +163,7 @@ bool Backend::Link(
 
 	std::string message;
 	int rc = llvm::sys::ExecuteAndWait(compiler, arguments, std::nullopt, {}, 0, 0, &message);
+	std::filesystem::remove(shimPath);
 	if (rc != 0) {
 		error = message.empty() ? "linking failed" : message;
 		return false;

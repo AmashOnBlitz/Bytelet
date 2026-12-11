@@ -210,6 +210,7 @@ public:
 	std::string op;
 	ExpressionPointer target;
 	ExpressionPointer value;
+	const FunctionSymbol* userOperator = nullptr;
 	AssignStatement(std::string o, ExpressionPointer t, ExpressionPointer v, int l, int c)
 		: Statement(l, c), op(std::move(o)), target(std::move(t)), value(std::move(v)) {
 	}

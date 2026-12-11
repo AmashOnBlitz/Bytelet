@@ -7,6 +7,11 @@ struct BlString {
 	char data[1];
 };
 
+struct BlArray {
+	long long length;
+	void* data;
+};
+
 extern "C" {
 	extern int bl_line;
 
@@ -16,6 +21,8 @@ extern "C" {
 
 	BlString* bl_str_concat(const BlString* a, const BlString* b);
 	bool bl_str_eq(const BlString* a, const BlString* b);
+
+	BlArray* bl_array_new(long long length, long long elementSize);
 }
 
 BlString* MakeString(const std::string& text);

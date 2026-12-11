@@ -29,6 +29,7 @@ public:
 	);
 	bool Link(
 		const std::string& object,
+		const std::string& shim,
 		const std::string& output,
 		std::string& error
 	);

@@ -37,6 +37,15 @@ extern "C" {
 		return result;
 	}
 
+	BlArray* bl_array_new(long long length, long long elementSize)
+	{
+		auto* array = static_cast<BlArray*>(bl_alloc(static_cast<long long>(sizeof(BlArray))));
+		array->length = length;
+		if (length > 0)
+			array->data = bl_alloc(length * elementSize);
+		return array;
+	}
+
 	bool bl_str_eq(const BlString* a, const BlString* b)
 	{
 		return a->length == b->length

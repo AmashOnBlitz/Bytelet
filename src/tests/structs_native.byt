@@ -1,0 +1,79 @@
+struct Point
+{
+	var x: Int;
+	var y: Int;
+}
+
+struct Line
+{
+	var a: Point;
+	var b: Point;
+	let name: String;
+	var tags: Int[];
+}
+
+fn operator+(a: Point, b: Point) -> Point
+{
+	return Point(a.x + b.x, a.y + b.y);
+}
+
+fn operator==(a: Point, b: Point) -> Bool
+{
+	return a.x == b.x and a.y == b.y;
+}
+
+fn operator-(a: Point) -> Point
+{
+	return Point(-a.x, -a.y);
+}
+
+fn toString(p: Point) -> String
+{
+	return "(${p.x}, ${p.y})";
+}
+
+fn move(p: Point) -> Point
+{
+	p.x = p.x + 100;
+	return p;
+}
+
+fn lost() -> Point
+{
+}
+
+fn lostLine() -> Line
+{
+}
+
+fn main() -> Int
+{
+	var p = Point(1, 2);
+	var q = p;
+	q.x = 50;
+	print(p.x);
+	print(q.x);
+	print("${p + q}");
+	print(p == q);
+	print(p != q);
+	print(p == Point(1, 2));
+	var m = move(p);
+	print("${p} ${m}");
+	p += q;
+	print("${p}");
+	print("${-p}");
+	var l = Line(Point(1, 2), Point(3, 4), "diag", [5, 6]);
+	l.b.y = 40;
+	l.tags[1] = 60;
+	print(l.b.y + l.a.x);
+	print(l.tags[1]);
+	print(l.name);
+	var pts = [Point(1, 1), Point(2, 2)];
+	pts[1].x = 20;
+	pts[0] += pts[1];
+	print("${pts[0]} ${pts[1]}");
+	var z = lost();
+	var zl = lostLine();
+	print("${z} [${zl.name}]");
+	return 0;
+}

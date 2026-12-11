@@ -18,6 +18,7 @@
 #include "semantic/SemanticAnalyzer.h"
 #include "stdlib/StdLib.h"
 #include "backend/Backend.h"
+#include "backend/Shim.h"
 #include "backend/CodeGen.h"
 
 namespace {
@@ -285,6 +286,8 @@ int BuildProgram(const std::string& path, int argc, char* argv[], int first)
 		diags.Print(std::cerr, source);
 		return EXITDATAERR;
 	}
+	if (!diags.Items().empty())
+		diags.Print(std::cerr, source);
 	std::unique_ptr<llvm::Module> module = codegen.TakeModule();
 
 	Backend backend;
@@ -319,13 +322,19 @@ int BuildProgram(const std::string& path, int argc, char* argv[], int first)
 	}
 #endif
 
+	std::string shim;
+	if (!GenerateShim(*module, natives, types, shim, error)) {
+		std::cerr << "error: " << error << "\n";
+		return EXITSOFTWARE;
+	}
+
 	const std::string object = options.output + ".o";
 	if (!backend.EmitObject(*module, object, error)) {
 		std::cerr << "error: " << error << "\n";
 		return EXITSOFTWARE;
 	}
 
-	const bool linked = backend.Link(object, options.output, error);
+	const bool linked = backend.Link(object, shim, options.output, error);
 	std::filesystem::remove(object);
 	if (!linked) {
 		std::cerr << "error: " << error << "\n";

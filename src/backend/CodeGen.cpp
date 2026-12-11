@@ -1,6 +1,7 @@
 #include "CodeGen.h"
 #include <cstdint>
 #include <limits>
+#include <set>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Support/raw_ostream.h>
 
@@ -62,8 +63,59 @@ llvm::Type* CodeGen::LowerType(const Type* type, int line, int column)
 		return mBuilder.getInt1Ty();
 	if (type == mTypes.String())
 		return mBuilder.getPtrTy();
+	if (type->kind == TypeKind::Array) {
+		LowerType(type->element, line, column);
+		return mBuilder.getPtrTy();
+	}
+	if (type->kind == TypeKind::Struct)
+		return StructFor(type, line, column);
 
 	Unsupported(line, column, "the type '" + type->name + "'");
+}
+
+llvm::StructType* CodeGen::StructFor(const Type* type, int line, int column)
+{
+	auto found = mStructs.find(type);
+	if (found != mStructs.end())
+		return found->second;
+	if (type->isNative)
+		Unsupported(line, column, "native types");
+
+	llvm::StructType* created = llvm::StructType::create(mContext, type->name);
+	mStructs[type] = created;
+
+	std::vector<llvm::Type*> fields;
+	for (const FieldInfo& field : type->fields)
+		fields.push_back(LowerType(field.type, line, column));
+	created->setBody(fields);
+	return created;
+}
+
+llvm::StructType* CodeGen::ArrayHeader()
+{
+	if (llvm::StructType* found = llvm::StructType::getTypeByName(mContext, "BlArray"))
+		return found;
+	return llvm::StructType::create(mContext, { mBuilder.getInt64Ty(), mBuilder.getPtrTy() }, "BlArray");
+}
+
+llvm::Value* CodeGen::SizeOf(llvm::Type* type)
+{
+	llvm::Value* end = mBuilder.CreateGEP(
+		type,
+		llvm::ConstantPointerNull::get(mBuilder.getPtrTy()),
+		{ mBuilder.getInt64(1) }
+	);
+	return mBuilder.CreatePtrToInt(end, mBuilder.getInt64Ty());
+}
+
+llvm::Value* CodeGen::NewArray(llvm::Type* element, llvm::Value* count)
+{
+	llvm::Type* ptr = mBuilder.getPtrTy();
+	llvm::Type* integer = mBuilder.getInt64Ty();
+	return mBuilder.CreateCall(
+		RuntimeFunction("bl_array_new", ptr, { integer, integer }),
+		{ count, SizeOf(element) }
+	);
 }
 
 llvm::Function* CodeGen::FunctionFor(const FunctionSymbol& symbol, int line, int column)
@@ -147,6 +199,15 @@ llvm::Value* CodeGen::ZeroValue(const Type* type, int line, int column)
 {
 	if (type == mTypes.String())
 		return StringConstant("");
+	if (type->kind == TypeKind::Array)
+		return NewArray(LowerType(type->element, line, column), mBuilder.getInt64(0));
+	if (type->kind == TypeKind::Struct) {
+		llvm::StructType* structType = StructFor(type, line, column);
+		llvm::Value* result = llvm::PoisonValue::get(structType);
+		for (std::size_t i = 0; i < type->fields.size(); i++)
+			result = mBuilder.CreateInsertValue(result, ZeroValue(type->fields[i].type, line, column), static_cast<unsigned>(i));
+		return result;
+	}
 	return llvm::Constant::getNullValue(LowerType(type, line, column));
 }
 
@@ -180,6 +241,27 @@ llvm::AllocaInst* CodeGen::EntryAlloca(llvm::Type* type, const std::string& name
 	return builder.CreateAlloca(type, nullptr, name);
 }
 
+bool CodeGen::Reachable(const llvm::BasicBlock* target) const
+{
+	std::set<const llvm::BasicBlock*> seen;
+	std::vector<const llvm::BasicBlock*> pending = { &mCurrent->getEntryBlock() };
+	while (!pending.empty()) {
+		const llvm::BasicBlock* block = pending.back();
+		pending.pop_back();
+		if (!seen.insert(block).second)
+			continue;
+		if (block == target)
+			return true;
+
+		const llvm::Instruction* end = block->getTerminator();
+		if (!end)
+			continue;
+		for (unsigned i = 0; i < end->getNumSuccessors(); i++)
+			pending.push_back(end->getSuccessor(i));
+	}
+	return false;
+}
+
 bool CodeGen::Terminated() const {
 	const llvm::BasicBlock* block = mBuilder.GetInsertBlock();
 	return !block->empty() && block->back().isTerminator();
@@ -188,8 +270,12 @@ bool CodeGen::Terminated() const {
 void CodeGen::DeclareProgram(std::vector<StatementPointer>& program)
 {
 	for (auto& statement : program) {
-		if (auto* decl = dynamic_cast<TypeDeclStatement*>(statement.get()))
-			Unsupported(decl->line, decl->column, "struct and class declarations");
+		if (auto* decl = dynamic_cast<TypeDeclStatement*>(statement.get())) {
+			if (decl->isClass)
+				Unsupported(decl->line, decl->column, "classes");
+			LowerType(mTypes.Find(decl->name), decl->line, decl->column);
+			continue;
+		}
 
 		auto* function = dynamic_cast<FunctionStatement*>(statement.get());
 		if (function && !function->isNative && function->body)
@@ -256,8 +342,13 @@ void CodeGen::EmitFunction(FunctionStatement& function)
 	if (retType->isVoidTy()) {
 		mBuilder.CreateRetVoid();
 	}
-	else
+	else {
+		if (Reachable(mBuilder.GetInsertBlock()))
+			mDiags.AddWarning(Stage::Codegen, mFile, function.line, function.column,
+				"function '" + function.name + "' can reach its end without returning; "
+				"it returns the default " + function.symbol->returnType->name + " value there");
 		mBuilder.CreateRet(ZeroValue(function.symbol->returnType, function.line, function.column));
+	}
 }
 
 void CodeGen::EmitEntry(std::vector<StatementPointer>& program)
@@ -350,6 +441,15 @@ void CodeGen::EmitAssign(const AssignStatement& assign)
 	}
 
 	llvm::Type* llvmType = LowerType(type, assign.line, assign.column);
+	if (assign.userOperator) {
+		llvm::Value* right = Expr(*assign.value);
+		llvm::Value* current = mBuilder.CreateLoad(llvmType, place);
+		mBuilder.CreateStore(
+			CallUser(*assign.userOperator, { current, right }, assign.line, assign.column),
+			place
+		);
+		return;
+	}
 	const bool step = assign.op == "++" || assign.op == "--";
 	llvm::Value* right = step ? mBuilder.getInt64(1) : Expr(*assign.value);
 	llvm::Value* current = mBuilder.CreateLoad(llvmType, place);
@@ -388,7 +488,12 @@ void CodeGen::EmitWhile(const WhileStatement& stmt)
 	mBuilder.CreateBr(conditionBlock);
 
 	mBuilder.SetInsertPoint(conditionBlock);
-	mBuilder.CreateCondBr(Expr(*stmt.condition), bodyBlock, endBlock);
+	llvm::Value* condition = Expr(*stmt.condition);
+	auto* constant = llvm::dyn_cast<llvm::ConstantInt>(condition);
+	if (constant && constant->isOne())
+		mBuilder.CreateBr(bodyBlock);
+	else
+		mBuilder.CreateCondBr(condition, bodyBlock, endBlock);
 
 	mBuilder.SetInsertPoint(bodyBlock);
 	mLoops.push_back({ conditionBlock, endBlock });
@@ -477,9 +582,21 @@ void CodeGen::EmitReturn(const ReturnStatement& stmt)
 
 llvm::Value* CodeGen::Place(const Expression& target)
 {
+	if (auto* member = dynamic_cast<const MemberExpr*>(&target)) {
+		if (member->constant || member->fieldIndex < 0)
+			Unsupported(member->line, member->column, "assigning to this member");
+		return FieldPlace(*member);
+	}
+
+	if (auto* index = dynamic_cast<const IndexExpr*>(&target)) {
+		if (index->userOperator)
+			Unsupported(index->line, index->column, "assigning through operator[]");
+		return ElementPlace(*index);
+	}
+
 	auto* ident = dynamic_cast<const IdentExpr*>(&target);
 	if (!ident)
-		Unsupported(target.line, target.column, "assigning to members and elements");
+		Unsupported(target.line, target.column, "assigning to this expression");
 
 	auto global = mGlobals.find(ident->symbolId);
 	if (global != mGlobals.end())
@@ -512,9 +629,7 @@ llvm::Value* CodeGen::Expr(const Expression& expr)
 	}
 
 	if (auto* member = dynamic_cast<const MemberExpr*>(&expr)) {
-		if (member->constant)
-			return EmitConstant(*member->constant, member->line, member->column);
-		Unsupported(member->line, member->column, "member access");
+		return EmitMember(*member);
 	}
 
 	if (auto* unary = dynamic_cast<const UnaryExpr*>(&expr))
@@ -535,10 +650,123 @@ llvm::Value* CodeGen::Expr(const Expression& expr)
 	if (auto* interp = dynamic_cast<const InterpolatedExpr*>(&expr))
 		return EmitInterpolated(*interp);
 
-	if (dynamic_cast<const ArrayExpr*>(&expr) || dynamic_cast<const IndexExpr*>(&expr))
-		Unsupported(expr.line, expr.column, "arrays");
+	if (auto* array = dynamic_cast<const ArrayExpr*>(&expr))
+		return EmitArray(*array);
+
+	if (auto* index = dynamic_cast<const IndexExpr*>(&expr))
+		return EmitIndex(*index);
 
 	Unsupported(expr.line, expr.column, "this expression");
+}
+
+llvm::Value* CodeGen::EmitArray(const ArrayExpr& array)
+{
+	llvm::Type* elementType = LowerType(array.type->element, array.line, array.column);
+	StoreLine(array.line);
+	llvm::Value* result = NewArray(elementType, mBuilder.getInt64(array.elements.size()));
+
+	llvm::Value* data = mBuilder.CreateLoad(
+		mBuilder.getPtrTy(),
+		mBuilder.CreateStructGEP(ArrayHeader(), result, 1)
+	);
+	for (std::size_t i = 0; i < array.elements.size(); i++) {
+		llvm::Value* value = Expr(*array.elements[i]);
+		mBuilder.CreateStore(value, mBuilder.CreateGEP(elementType, data, { mBuilder.getInt64(i) }));
+	}
+	return result;
+}
+
+llvm::Value* CodeGen::EmitIndex(const IndexExpr& index)
+{
+	if (index.userOperator) {
+		llvm::Value* object = Expr(*index.object);
+		llvm::Value* position = Expr(*index.index);
+		return CallUser(*index.userOperator, { object, position }, index.line, index.column);
+	}
+
+	llvm::Type* type = LowerType(index.type, index.line, index.column);
+	return mBuilder.CreateLoad(type, ElementPlace(index));
+}
+
+llvm::Value* CodeGen::EmitMember(const MemberExpr& member)
+{
+	if (member.constant)
+		return EmitConstant(*member.constant, member.line, member.column);
+	if (member.fieldIndex < 0)
+		Unsupported(member.line, member.column, "member access");
+
+	llvm::Type* type = LowerType(member.type, member.line, member.column);
+	return mBuilder.CreateLoad(type, FieldPlace(member));
+}
+
+llvm::Value* CodeGen::EmitConstruct(const CallExpr& call)
+{
+	if (call.constructs->kind != TypeKind::Struct)
+		Unsupported(call.line, call.column, "class constructors");
+
+	llvm::StructType* type = StructFor(call.constructs, call.line, call.column);
+	llvm::Value* result = llvm::PoisonValue::get(type);
+	for (std::size_t i = 0; i < call.args.size(); i++)
+		result = mBuilder.CreateInsertValue(result, Expr(*call.args[i]), static_cast<unsigned>(i));
+	return result;
+}
+
+llvm::Value* CodeGen::CallUser(
+	const FunctionSymbol& function,
+	const std::vector<llvm::Value*>& arguments,
+	int line,
+	int column)
+{
+	return mBuilder.CreateCall(FunctionFor(function, line, column), arguments);
+}
+
+bool CodeGen::IsPlace(const Expression& expr) const
+{
+	if (auto* ident = dynamic_cast<const IdentExpr*>(&expr))
+		return !ident->constant;
+	if (auto* member = dynamic_cast<const MemberExpr*>(&expr))
+		return !member->constant && member->fieldIndex >= 0;
+	if (auto* index = dynamic_cast<const IndexExpr*>(&expr))
+		return !index->userOperator;
+	return false;
+}
+
+llvm::Value* CodeGen::ObjectPlace(const Expression& object)
+{
+	if (IsPlace(object))
+		return Place(object);
+
+	llvm::Value* value = Expr(object);
+	llvm::AllocaInst* slot = EntryAlloca(value->getType(), "tmp");
+	mBuilder.CreateStore(value, slot);
+	return slot;
+}
+
+llvm::Value* CodeGen::ElementPlace(const IndexExpr& index)
+{
+	llvm::Type* elementType = LowerType(index.type, index.line, index.column);
+	llvm::StructType* header = ArrayHeader();
+
+	llvm::Value* array = Expr(*index.object);
+	llvm::Value* position = Expr(*index.index);
+	llvm::Value* length = mBuilder.CreateLoad(
+		mBuilder.getInt64Ty(),
+		mBuilder.CreateStructGEP(header, array, 0)
+	);
+	GuardPanic(mBuilder.CreateICmpUGE(position, length), "index out of range", index.line);
+
+	llvm::Value* data = mBuilder.CreateLoad(
+		mBuilder.getPtrTy(),
+		mBuilder.CreateStructGEP(header, array, 1)
+	);
+	return mBuilder.CreateGEP(elementType, data, { position });
+}
+
+llvm::Value* CodeGen::FieldPlace(const MemberExpr& member)
+{
+	llvm::StructType* type = StructFor(member.object->type, member.line, member.column);
+	llvm::Value* base = ObjectPlace(*member.object);
+	return mBuilder.CreateStructGEP(type, base, static_cast<unsigned>(member.fieldIndex));
 }
 
 llvm::Value* CodeGen::EmitConstant(const NativeConstant& constant, int line, int column)
@@ -555,7 +783,7 @@ llvm::Value* CodeGen::EmitConstant(const NativeConstant& constant, int line, int
 llvm::Value* CodeGen::EmitUnary(const UnaryExpr& unary)
 {
 	if (unary.userOperator)
-		Unsupported(unary.line, unary.column, "operators on user types");
+		return CallUser(*unary.userOperator, { Expr(*unary.operand) }, unary.line, unary.column);
 	LowerType(unary.type, unary.line, unary.column);
 
 	llvm::Value* operand = Expr(*unary.operand);
@@ -568,8 +796,12 @@ llvm::Value* CodeGen::EmitUnary(const UnaryExpr& unary)
 
 llvm::Value* CodeGen::EmitBinary(const BinaryExpr& binary)
 {
-	if (binary.userOperator)
-		Unsupported(binary.line, binary.column, "operators on user types");
+	if (binary.userOperator) {
+		llvm::Value* left = Expr(*binary.left);
+		llvm::Value* right = Expr(*binary.right);
+		llvm::Value* result = CallUser(*binary.userOperator, { left, right }, binary.line, binary.column);
+		return binary.negated ? mBuilder.CreateNot(result) : result;
+	}
 
 	if (binary.op == "and" || binary.op == "or")
 		return EmitLogic(binary);
@@ -618,7 +850,7 @@ llvm::Value* CodeGen::EmitLogic(const BinaryExpr& binary)
 llvm::Value* CodeGen::EmitCall(const CallExpr& call)
 {
 	if (call.constructs)
-		Unsupported(call.line, call.column, "constructors");
+		return EmitConstruct(call);
 	if (!call.target)
 		Unsupported(call.line, call.column, "this call");
 
