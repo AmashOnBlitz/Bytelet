@@ -228,10 +228,10 @@ target_link_libraries(${BYTELET_CLI_NAME} PRIVATE
 )
 
 if (MSVC)
-    target_compile_options(${BYTELET_CLI_NAME} PRIVATE
-        /W4
-        /permissive-
-    )
+target_compile_options(${BYTELET_CLI_NAME} PRIVATE
+    /W4
+    /permissive-
+)
 else()
     target_compile_options(${BYTELET_CLI_NAME} PRIVATE
         -Wall
