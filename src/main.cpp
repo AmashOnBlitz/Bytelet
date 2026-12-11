@@ -313,6 +313,11 @@ int BuildProgram(const std::string& path, int argc, char* argv[], int first)
 #endif
 		options.output = derived.string();
 	}
+#ifdef _WIN32
+	else if (!std::filesystem::path(options.output).has_extension()) {
+		options.output += ".exe";
+	}
+#endif
 
 	const std::string object = options.output + ".o";
 	if (!backend.EmitObject(*module, object, error)) {
@@ -356,7 +361,7 @@ int main(int argc, char* argv[]) {
 	if (arg == "--types") {
 		return DumpTypes(argc, argv);
 	}
-	if (arg == "--selftest") 
+	if (arg == "--selftest")
 		return RunSelfTest();
 
 	if (arg.starts_with("-")) {

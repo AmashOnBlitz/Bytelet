@@ -45,8 +45,12 @@ bool CodeGen::Generate(std::vector<StatementPointer>& program)
 
 void CodeGen::Unsupported(int line, int column, const std::string& what)
 {
-	mDiags.Add(Stage::Codegen, mFile, line, column,
-			   what + " is not supported by the native backend yet");
+	mDiags.Add(Stage::Codegen, 
+			   mFile,
+			   line,
+			   column,
+			   what + " is not supported by the native backend yet"
+	);
 	throw CodegenError{};
 }
 
@@ -122,7 +126,8 @@ llvm::AllocaInst* CodeGen::EntryAlloca(llvm::Type* type, const std::string& name
 }
 
 bool CodeGen::Terminated() const {
-	return mBuilder.GetInsertBlock()->getTerminator() != nullptr;
+	const llvm::BasicBlock* block = mBuilder.GetInsertBlock();
+	return !block->empty() && block->back().isTerminator();
 }
 
 void CodeGen::DeclareProgram(std::vector<StatementPointer>& program)

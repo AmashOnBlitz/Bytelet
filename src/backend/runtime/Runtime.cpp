@@ -4,7 +4,8 @@
 
 extern "C" {
 
-	[[noreturn]] void bl_panic(const char* message, int line)
+	[[noreturn]]
+	void bl_panic(const char* message, int line)
 	{
 		std::fflush(stdout);
 		std::fprintf(stderr, "runtime error: %s (line %d)\n", message, line);

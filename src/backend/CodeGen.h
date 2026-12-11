@@ -27,7 +27,8 @@ private:
 		llvm::BasicBlock* breakTo;
 	};
 
-	[[noreturn]] void Unsupported(int line, int column, const std::string& what);
+	[[noreturn]]
+	void Unsupported(int line, int column, const std::string& what);
 	llvm::Type* LowerType(const Type* type, int line, int column);
 
 	llvm::Function* FunctionFor(const FunctionSymbol& symbol, int line, int column);
