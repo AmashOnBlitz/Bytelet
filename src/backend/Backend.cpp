@@ -96,7 +96,7 @@ bool Backend::EmitObject(
 {
 	std::error_code code;
 	llvm::raw_fd_ostream out(path, code, llvm::sys::fs::OF_None);
-	if (code) {
+	if(code) {
 		error = "cannot write '" + path + "': " + code.message();
 		return false;
 	}
@@ -132,21 +132,25 @@ bool Backend::Link(
 	}
 
 	const std::string sourceDir(bytelet::build::SOURCEDIR);
-	const std::string runtime = sourceDir + "/backend/runtime/Runtime.cpp";
+	const std::string runtimeDir = sourceDir + "/backend/runtime/";
 
 
-	std::vector<llvm::StringRef> arguments = {
+	std::vector<std::string> words = {
 		compiler,
 		"-std=c++20",
 		"-O1",
 		"-w",
 		object,
-		runtime,
+		runtimeDir + "Runtime.cpp",
+		runtimeDir + "Prelude.cpp",
+		runtimeDir + "Math.cpp",
+		runtimeDir + "Random.cpp",
 		"-I",
 		sourceDir,
 		"-o",
 		output
 	};
+	std::vector<llvm::StringRef> arguments(words.begin(), words.end());
 
 	std::string message;
 	int rc = llvm::sys::ExecuteAndWait(compiler, arguments, std::nullopt, {}, 0, 0, &message);

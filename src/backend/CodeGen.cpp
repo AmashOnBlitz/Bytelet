@@ -45,12 +45,8 @@ bool CodeGen::Generate(std::vector<StatementPointer>& program)
 
 void CodeGen::Unsupported(int line, int column, const std::string& what)
 {
-	mDiags.Add(Stage::Codegen, 
-			   mFile,
-			   line,
-			   column,
-			   what + " is not supported by the native backend yet"
-	);
+	mDiags.Add(Stage::Codegen, mFile, line, column,
+			   what + " is not supported by the native backend yet");
 	throw CodegenError{};
 }
 
@@ -64,6 +60,8 @@ llvm::Type* CodeGen::LowerType(const Type* type, int line, int column)
 		return mBuilder.getDoubleTy();
 	if (type == mTypes.Bool())
 		return mBuilder.getInt1Ty();
+	if (type == mTypes.String())
+		return mBuilder.getPtrTy();
 
 	Unsupported(line, column, "the type '" + type->name + "'");
 }
@@ -99,6 +97,63 @@ llvm::Function* CodeGen::FunctionFor(const FunctionSymbol& symbol, int line, int
 			function->addRetAttr(llvm::Attribute::ZExt);
 	}
 	return function;
+}
+
+llvm::FunctionCallee CodeGen::RuntimeFunction(
+	const std::string& name,
+	llvm::Type* result,
+	const std::vector<llvm::Type*>& params)
+{
+	auto* type = llvm::FunctionType::get(result, params, false);
+	llvm::FunctionCallee callee = mModule->getOrInsertFunction(name, type);
+	if (auto* function = llvm::dyn_cast<llvm::Function>(callee.getCallee())) {
+		for (unsigned i = 0; i < params.size(); i++) {
+			if (params[i]->isIntegerTy(1))
+				function->addParamAttr(i, llvm::Attribute::ZExt);
+		}
+		if (result->isIntegerTy(1))
+			function->addRetAttr(llvm::Attribute::ZExt);
+	}
+	return callee;
+}
+
+llvm::Constant* CodeGen::StringConstant(const std::string& text)
+{
+	auto found = mStrings.find(text);
+	if (found != mStrings.end())
+		return found->second;
+
+	llvm::Type* chars = llvm::ArrayType::get(mBuilder.getInt8Ty(), text.size() + 1);
+	llvm::StructType* type = llvm::StructType::get(mContext, { mBuilder.getInt64Ty(), chars });
+	llvm::Constant* body = llvm::ConstantStruct::get(type, {
+		mBuilder.getInt64(text.size()),
+		llvm::ConstantDataArray::getString(mContext, llvm::StringRef(text.data(), text.size()), true)
+	});
+
+	auto* global = new llvm::GlobalVariable(
+		*mModule,
+		type,
+		true,
+		llvm::GlobalValue::PrivateLinkage,
+		body,
+		".str"
+	);
+	global->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
+	mStrings[text] = global;
+	return global;
+}
+
+llvm::Value* CodeGen::ZeroValue(const Type* type, int line, int column)
+{
+	if (type == mTypes.String())
+		return StringConstant("");
+	return llvm::Constant::getNullValue(LowerType(type, line, column));
+}
+
+void CodeGen::StoreLine(int line)
+{
+	llvm::Constant* slot = mModule->getOrInsertGlobal("bl_line", mBuilder.getInt32Ty());
+	mBuilder.CreateStore(mBuilder.getInt32(line), slot);
 }
 
 llvm::FunctionCallee CodeGen::PanicFunction()
@@ -184,7 +239,7 @@ void CodeGen::EmitFunction(FunctionStatement& function)
 	mBuilder.SetInsertPoint(Block("entry"));
 
 	std::size_t index = 0;
-	for (llvm::Argument& argument : fn->args()) {
+	for(llvm::Argument& argument : fn->args()) {
 		const Parameter& param = function.params[index++];
 		argument.setName(param.name);
 		llvm::AllocaInst* slot = EntryAlloca(argument.getType(), param.name);
@@ -202,7 +257,7 @@ void CodeGen::EmitFunction(FunctionStatement& function)
 		mBuilder.CreateRetVoid();
 	}
 	else
-		mBuilder.CreateRet(llvm::Constant::getNullValue(retType));
+		mBuilder.CreateRet(ZeroValue(function.symbol->returnType, function.line, function.column));
 }
 
 void CodeGen::EmitEntry(std::vector<StatementPointer>& program)
@@ -232,7 +287,7 @@ void CodeGen::EmitEntry(std::vector<StatementPointer>& program)
 	if (target->getReturnType()->isVoidTy())
 		mBuilder.CreateRet(mBuilder.getInt32(0));
 	else
-		mBuilder.CreateRet(mBuilder.CreateTrunc(result, mBuilder.getInt32Ty()));
+		mBuilder.CreateRet(mBuilder.CreateTrunc(result, mBuilder.getInt32Ty()) );
 }
 
 void CodeGen::EmitStatement(const Statement& stmt)
@@ -279,7 +334,7 @@ void CodeGen::EmitVarDecl(const VarDeclStatement& decl)
 
 	llvm::Value* value = decl.init
 		? Expr(*decl.init)
-		: llvm::Constant::getNullValue(type);
+		: ZeroValue(decl.resolvedType, decl.line, decl.column);
 	mBuilder.CreateStore(value, slot);
 	mLocals[decl.symbolId] = slot;
 }
@@ -474,8 +529,11 @@ llvm::Value* CodeGen::Expr(const Expression& expr)
 	if (auto* cast = dynamic_cast<const CastExpr*>(&expr))
 		return EmitCast(*cast);
 
-	if (dynamic_cast<const StringExpr*>(&expr) || dynamic_cast<const InterpolatedExpr*>(&expr))
-		Unsupported(expr.line, expr.column, "strings");
+	if (auto* text = dynamic_cast<const StringExpr*>(&expr))
+		return StringConstant(text->text);
+
+	if (auto* interp = dynamic_cast<const InterpolatedExpr*>(&expr))
+		return EmitInterpolated(*interp);
 
 	if (dynamic_cast<const ArrayExpr*>(&expr) || dynamic_cast<const IndexExpr*>(&expr))
 		Unsupported(expr.line, expr.column, "arrays");
@@ -523,8 +581,10 @@ llvm::Value* CodeGen::EmitBinary(const BinaryExpr& binary)
 	llvm::Value* right = Expr(*binary.right);
 
 	const bool isCmp = binary.op == "<" || binary.op == "<=" ||
-		binary.op == ">" || binary.op == ">=" ||
-		binary.op == "==" || binary.op == "!=";
+					   binary.op == ">" || binary.op == ">=" ||
+					   binary.op == "==" || binary.op == "!=";
+	if (operandType == mTypes.String())
+		return EmitStringOp(binary.op, left, right);
 	if (isCmp)
 		return Compare(binary.op, operandType, left, right);
 	return Arith(binary.op, operandType, left, right, binary.line);
@@ -563,6 +623,8 @@ llvm::Value* CodeGen::EmitCall(const CallExpr& call)
 		Unsupported(call.line, call.column, "this call");
 
 	llvm::Function* callee = FunctionFor(*call.target, call.line, call.column);
+	if (call.target->native)
+		StoreLine(call.line);
 
 	std::vector<llvm::Value*> arguments;
 	for (const auto& argument : call.args) {
@@ -591,6 +653,52 @@ llvm::Value* CodeGen::EmitCast(const CastExpr& cast)
 		{ mBuilder.getInt64Ty(), mBuilder.getDoubleTy() },
 		{ value }
 	);
+}
+
+llvm::Value* CodeGen::EmitInterpolated(const InterpolatedExpr& interp)
+{
+	llvm::Value* result = nullptr;
+	auto join = [&](llvm::Value* piece) {
+		result = result ? EmitStringOp("+", result, piece) : piece;
+	};
+
+	for (std::size_t i = 0; i < interp.parts.size(); i++) {
+		if (!interp.parts[i].empty())
+			join(StringConstant(interp.parts[i]));
+		if (i < interp.exprs.size())
+			join(EmitText(*interp.exprs[i], interp.converters[i]));
+	}
+
+	return result ? result : StringConstant("");
+}
+
+llvm::Value* CodeGen::EmitText(const Expression& expr, const FunctionSymbol* converter)
+{
+	llvm::Value* value = Expr(expr);
+	llvm::Type* ptr = mBuilder.getPtrTy();
+
+	if (converter)
+		return mBuilder.CreateCall(FunctionFor(*converter, expr.line, expr.column), { value });
+	if (expr.type == mTypes.String())
+		return value;
+	if (expr.type == mTypes.Int())
+		return mBuilder.CreateCall(RuntimeFunction("prelude__toString__Int", ptr, { mBuilder.getInt64Ty() }), { value });
+	if (expr.type == mTypes.Float())
+		return mBuilder.CreateCall(RuntimeFunction("prelude__toString__Float", ptr, { mBuilder.getDoubleTy() }), { value });
+	return mBuilder.CreateCall(RuntimeFunction("prelude__toString__Bool", ptr, { mBuilder.getInt1Ty() }), { value });
+}
+
+llvm::Value* CodeGen::EmitStringOp(const std::string& op, llvm::Value* left, llvm::Value* right)
+{
+	llvm::Type* ptr = mBuilder.getPtrTy();
+	if (op == "+")
+		return mBuilder.CreateCall(RuntimeFunction("bl_str_concat", ptr, { ptr, ptr }), { left, right });
+
+	llvm::Value* same = mBuilder.CreateCall(
+		RuntimeFunction("bl_str_eq", mBuilder.getInt1Ty(), { ptr, ptr }),
+		{ left, right }
+	);
+	return op == "==" ? same : mBuilder.CreateNot(same);
 }
 
 llvm::Value* CodeGen::Arith(
@@ -689,7 +797,7 @@ llvm::Value* CodeGen::DivMod(
 void CodeGen::GuardPanic(llvm::Value* condition, const std::string& message, int line)
 {
 	llvm::BasicBlock* failure = Block("panic");
-	llvm::BasicBlock* success = Block("cont");
+	llvm::BasicBlock *success = Block("cont");
 	mBuilder.CreateCondBr(condition, failure, success);
 
 	mBuilder.SetInsertPoint(failure);

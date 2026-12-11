@@ -1,50 +1,55 @@
-#include <cstdio>
+#include "Runtime.h"
 #include <cstdlib>
-#include "runtime/Value.h"
+#include <cstring>
+#include <iostream>
 
 extern "C" {
 
-	[[noreturn]]
-	void bl_panic(const char* message, int line)
+	int bl_line = 0;
+
+	[[noreturn]] void bl_panic(const char* message, int line)
 	{
-		std::fflush(stdout);
-		std::fprintf(stderr, "runtime error: %s (line %d)\n", message, line);
+		std::cout.flush();
+		std::cerr << "runtime error: " << message << " (line " << line << ")\n";
 		std::exit(70);
 	}
 
-	void prelude__print__Int(long long x)
+	[[noreturn]] void bl_native_panic(const char* message)
 	{
-		std::printf("%lld\n", x);
+		bl_panic(message, bl_line);
 	}
 
-	void prelude__print__Float(double x)
+	void* bl_alloc(long long bytes)
 	{
-		std::puts(FormatFloat(x).c_str());
+		void* memory = std::calloc(1, static_cast<std::size_t>(bytes));
+		if (!memory)
+			bl_panic("out of memory", bl_line);
+		return memory;
 	}
 
-	void prelude__print__Bool(bool x)
+	BlString* bl_str_concat(const BlString* a, const BlString* b)
 	{
-		std::puts(x ? "true" : "false");
+		const long long length = a->length + b->length;
+		auto* result = static_cast<BlString*>(bl_alloc(static_cast<long long>(sizeof(long long)) + length + 1));
+		result->length = length;
+		std::memcpy(result->data, a->data, static_cast<std::size_t>(a->length));
+		std::memcpy(result->data + a->length, b->data, static_cast<std::size_t>(b->length));
+		return result;
 	}
 
-	void prelude__print__()
+	bool bl_str_eq(const BlString* a, const BlString* b)
 	{
-		std::putchar('\n');
+		return a->length == b->length
+			&& std::memcmp(a->data, b->data, static_cast<std::size_t>(a->length)) == 0;
 	}
 
-	void prelude__write__Int(long long x)
-	{
-		std::printf("%lld", x);
-	}
+}
 
-	void prelude__write__Float(double x)
-	{
-		std::fputs(FormatFloat(x).c_str(), stdout);
-	}
-
-	void prelude__write__Bool(bool x)
-	{
-		std::fputs(x ? "true" : "false", stdout);
-	}
-
+BlString* MakeString(const std::string& text)
+{
+	const long long length = static_cast<long long>(text.size());
+	auto* result = static_cast<BlString*>(bl_alloc(static_cast<long long>(sizeof(long long)) + length + 1));
+	result->length = length;
+	std::memcpy(result->data, text.data(), text.size());
+	return result;
 }

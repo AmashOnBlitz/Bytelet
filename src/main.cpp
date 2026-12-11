@@ -361,7 +361,7 @@ int main(int argc, char* argv[]) {
 	if (arg == "--types") {
 		return DumpTypes(argc, argv);
 	}
-	if (arg == "--selftest")
+	if (arg == "--selftest") 
 		return RunSelfTest();
 
 	if (arg.starts_with("-")) {

@@ -27,11 +27,18 @@ private:
 		llvm::BasicBlock* breakTo;
 	};
 
-	[[noreturn]]
-	void Unsupported(int line, int column, const std::string& what);
+	[[noreturn]] void Unsupported(int line, int column, const std::string& what);
 	llvm::Type* LowerType(const Type* type, int line, int column);
 
 	llvm::Function* FunctionFor(const FunctionSymbol& symbol, int line, int column);
+	llvm::FunctionCallee RuntimeFunction(
+		const std::string& name,
+		llvm::Type* result,
+		const std::vector<llvm::Type*>& params
+	);
+	llvm::Constant* StringConstant(const std::string& text);
+	llvm::Value* ZeroValue(const Type* type, int line, int column);
+	void StoreLine(int line);
 	llvm::FunctionCallee PanicFunction();
 	llvm::BasicBlock* Block(const std::string& name);
 	llvm::AllocaInst* EntryAlloca(llvm::Type* type, const std::string& name);
@@ -59,6 +66,9 @@ private:
 	llvm::Value* EmitLogic(const BinaryExpr& binary);
 	llvm::Value* EmitCall(const CallExpr& call);
 	llvm::Value* EmitCast(const CastExpr& cast);
+	llvm::Value* EmitInterpolated(const InterpolatedExpr& interp);
+	llvm::Value* EmitText(const Expression& expr, const FunctionSymbol* converter);
+	llvm::Value* EmitStringOp(const std::string& op, llvm::Value* left, llvm::Value* right);
 	llvm::Value* Place(const Expression& target);
 
 	llvm::Value* Arith(
@@ -99,6 +109,7 @@ private:
 	llvm::Function* mGlobalInit = nullptr;
 	std::map<int, llvm::Value*> mLocals;
 	std::map<int, llvm::GlobalVariable*> mGlobals;
+	std::map<std::string, llvm::Constant*> mStrings;
 	std::vector<LoopTargets> mLoops;
 };
 
