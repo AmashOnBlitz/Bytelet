@@ -289,6 +289,7 @@ Token Lexer::scanToken() {
 
 	case ',': return MakeToken(TokenType::Comma);
 	case ':': return MakeToken(TokenType::Colon);
+	case '?': return MakeToken(TokenType::QuestionMark);
 	case ';': return MakeToken(TokenType::Semicolon);
 
 	case '.': {

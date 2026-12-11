@@ -1,0 +1,20 @@
+fn main() -> Int {
+    var x = 10;
+    var y = 20;
+    
+    var max = x > y ? x : y;
+    print(max);  // should print 20
+    
+    var min = x < y ? x : y;
+    print(min);  // should print 10
+    
+    var is_even = x % 2 == 0 ? true : false;
+    print(is_even);  // should print true
+    
+    // Nested ternary
+    var grade = 85;
+    var result = grade >= 90 ? "A" : grade >= 80 ? "B" : grade >= 70 ? "C" : "F";
+    print(result);  // should print "B"
+    
+    return 0;
+}

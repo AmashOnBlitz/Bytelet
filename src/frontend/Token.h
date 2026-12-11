@@ -39,6 +39,7 @@ enum class TokenType {
 	Arrow,
 	Dot,
 	DotDot,
+	QuestionMark,
 
 	LineComment,
 	BlockComment,
@@ -137,6 +138,7 @@ inline const char* TokenTypeName(TokenType type) {
 	case TokenType::Arrow:         return "Arrow";
 	case TokenType::Dot:           return "Dot";
 	case TokenType::DotDot:        return "DotDot";
+	case TokenType::QuestionMark:  return "QuestionMark";
 
 	case TokenType::LineComment:   return "LineComment";
 	case TokenType::BlockComment:  return "BlockComment";

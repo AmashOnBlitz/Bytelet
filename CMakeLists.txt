@@ -3,22 +3,18 @@
 # Hot Reload for MSVC
 if (POLICY CMP0141)
     cmake_policy(SET CMP0141 NEW)
-
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
         "$<$<CONFIG:Debug,RelWithDebInfo>:EditAndContinue>")
 endif()
-
 
 set(BYTELET_LANG_NAME "Bytelite")
 set(BYTELET_FILE_EXT  ".byt")
 set(BYTELET_CLI_NAME  "bytelite")
 
-
 project(${BYTELET_LANG_NAME}
     VERSION 0.1.0
     LANGUAGES CXX
 )
-
 
 if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
     message(FATAL_ERROR
@@ -27,78 +23,85 @@ if (NOT CMAKE_SIZEOF_VOID_P EQUAL 8)
         "Open an x64 developer shell, or use the x64 preset.")
 endif()
 
-
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-set(BYTELET_LLVM_ROOT
-    "C:/Amash/Programs/Environments/LLVM_CLANG"
-    CACHE PATH
-    "Root directory of the LLVM installation"
-)
+set(BYTELET_LLVM_ROOT "" CACHE PATH "Root directory of LLVM installation (auto-detected if empty)")
 
-set(LLVM_DIR
-    "${BYTELET_LLVM_ROOT}/lib/cmake/llvm"
-    CACHE PATH
-    "LLVM CMake package directory"
-)
+function(bytelet_find_llvm)
+    if (BYTELET_LLVM_ROOT AND EXISTS "${BYTELET_LLVM_ROOT}/lib/cmake/llvm/LLVMConfig.cmake")
+        set(LLVM_DIR "${BYTELET_LLVM_ROOT}/lib/cmake/llvm" CACHE PATH "LLVM CMake package directory" FORCE)
+        set(Clang_DIR "${BYTELET_LLVM_ROOT}/lib/cmake/clang" CACHE PATH "Clang CMake package directory" FORCE)
+        return()
+    endif()
 
-set(Clang_DIR
-    "${BYTELET_LLVM_ROOT}/lib/cmake/clang"
-    CACHE PATH
-    "Clang CMake package directory"
-)
+    find_package(LLVM QUIET CONFIG)
+    if (LLVM_FOUND)
+        get_filename_component(LLVM_CMAKE_DIR "${LLVM_CMAKE_DIR}" DIRECTORY)
+        set(LLVM_DIR "${LLVM_CMAKE_DIR}" CACHE PATH "LLVM CMake package directory" FORCE)
+        find_package(Clang QUIET CONFIG)
+        if (Clang_FOUND)
+            get_filename_component(Clang_CMAKE_DIR "${Clang_CMAKE_DIR}" DIRECTORY)
+            set(Clang_DIR "${Clang_CMAKE_DIR}" CACHE PATH "Clang CMake package directory" FORCE)
+            return()
+        endif()
+    endif()
 
-if (NOT EXISTS "${LLVM_DIR}/LLVMConfig.cmake")
+    if (WIN32)
+        set(LLVM_COMMON_PATHS
+            "C:/Program Files/LLVM"
+            "C:/Program Files (x86)/LLVM"
+            "C:/LLVM"
+            "$ENV{ProgramFiles}/LLVM"
+            "$ENV{ProgramFiles(x86)}/LLVM"
+            "$ENV{LOCALAPPDATA}/Programs/LLVM"
+        )
+        foreach(path ${LLVM_COMMON_PATHS})
+            if (EXISTS "${path}/lib/cmake/llvm/LLVMConfig.cmake")
+                set(LLVM_DIR "${path}/lib/cmake/llvm" CACHE PATH "LLVM CMake package directory" FORCE)
+                set(Clang_DIR "${path}/lib/cmake/clang" CACHE PATH "Clang CMake package directory" FORCE)
+                set(BYTELET_LLVM_ROOT "${path}" CACHE PATH "Root directory of LLVM installation" FORCE)
+                return()
+            endif()
+        endforeach()
+    else()
+        set(LLVM_COMMON_PATHS
+            "/usr/lib/llvm-17/cmake"
+            "/usr/lib/llvm-18/cmake"
+            "/usr/lib/llvm-19/cmake"
+            "/usr/lib/llvm-20/cmake"
+            "/usr/local/lib/llvm-17/cmake"
+            "/usr/local/lib/llvm-18/cmake"
+            "/usr/local/lib/llvm-19/cmake"
+            "/usr/local/lib/llvm-20/cmake"
+            "/opt/llvm/lib/cmake"
+            "/opt/homebrew/opt/llvm/lib/cmake"
+        )
+        foreach(path ${LLVM_COMMON_PATHS})
+            if (EXISTS "${path}/llvm/LLVMConfig.cmake" OR EXISTS "${path}/LLVMConfig.cmake")
+                set(LLVM_DIR "${path}" CACHE PATH "LLVM CMake package directory" FORCE)
+                set(Clang_DIR "${path}" CACHE PATH "Clang CMake package directory" FORCE)
+                return()
+            endif()
+        endforeach()
+    endif()
+
     message(FATAL_ERROR
-        "LLVMConfig.cmake was not found.\n"
-        "Expected location: ${LLVM_DIR}\n"
-        "Check BYTELET_LLVM_ROOT.")
-endif()
+        "LLVM/Clang not found.\n"
+        "  Set BYTELET_LLVM_ROOT=/path/to/llvm\n"
+        "  Or set CMAKE_PREFIX_PATH=/path/to/llvm/lib/cmake\n"
+        "  Or install LLVM 17+ and ensure it's in your PATH\n"
+        "  Windows: winget install LLVM.LLVM\n"
+        "  Linux:   apt install llvm-17-dev clang-17 lld-17\n"
+        "  macOS:   brew install llvm"
+    )
+endfunction()
+
+bytelet_find_llvm()
 
 if (NOT EXISTS "${Clang_DIR}/ClangConfig.cmake")
-    message(FATAL_ERROR
-        "ClangConfig.cmake was not found.\n"
-        "Expected location: ${Clang_DIR}\n"
-        "Check your LLVM distribution.")
-endif()
-
-set(BYTELET_VCPKG_INSTALLED_ROOT
-    "C:/Amash/Programs/Environments/vcpkg/installed/x64-windows-static"
-)
-
-find_package(ZLIB CONFIG REQUIRED
-    COMPONENTS static
-    PATHS "${BYTELET_VCPKG_INSTALLED_ROOT}/share/zlib"
-    NO_DEFAULT_PATH
-)
-
-if(NOT TARGET ZLIB::ZLIB)
-    add_library(ZLIB::ZLIB INTERFACE IMPORTED GLOBAL)
-
-    set_property(TARGET ZLIB::ZLIB PROPERTY
-        INTERFACE_LINK_LIBRARIES ZLIB::ZLIBSTATIC
-    )
-endif()
-
-set(BYTELET_ZSTD_STATIC_ROOT
-    "C:/Amash/Programs/Environments/vcpkg/installed/x64-windows-static"
-)
-
-if(NOT EXISTS "${BYTELET_ZSTD_STATIC_ROOT}/lib/zstd.lib")
-    message(FATAL_ERROR "Static zstd library not found.")
-endif()
-
-if(NOT TARGET zstd::libzstd_static)
-    add_library(zstd::libzstd_static STATIC IMPORTED)
-
-    set_target_properties(zstd::libzstd_static PROPERTIES
-        IMPORTED_LOCATION
-            "${BYTELET_ZSTD_STATIC_ROOT}/lib/zstd.lib"
-        INTERFACE_INCLUDE_DIRECTORIES
-            "${BYTELET_ZSTD_STATIC_ROOT}/include"
-    )
+    message(WARNING "ClangConfig.cmake not found at ${Clang_DIR}. Some features may not work.")
 endif()
 
 find_package(LLVM REQUIRED CONFIG)
@@ -113,28 +116,29 @@ llvm_map_components_to_libnames(
 )
 
 find_program(BYTELET_CLANG_EXECUTABLE
-    NAMES clang.exe
-    PATHS "${BYTELET_LLVM_ROOT}/bin"
-    NO_DEFAULT_PATH
+    NAMES clang clang.exe
+    PATHS "${LLVM_DIR}/../../bin" "${BYTELET_LLVM_ROOT}/bin"
+    DOC "Path to clang executable"
 )
-
 find_program(BYTELET_CLANGXX_EXECUTABLE
-    NAMES clang++.exe
-    PATHS "${BYTELET_LLVM_ROOT}/bin"
-    NO_DEFAULT_PATH
+    NAMES clang++ clang++.exe
+    PATHS "${LLVM_DIR}/../../bin" "${BYTELET_LLVM_ROOT}/bin"
+    DOC "Path to clang++ executable"
 )
-
 find_program(BYTELET_LLD_EXECUTABLE
-    NAMES lld.exe
-    PATHS "${BYTELET_LLVM_ROOT}/bin"
-    NO_DEFAULT_PATH
+    NAMES lld lld.exe ld.lld ld.lld.exe
+    PATHS "${LLVM_DIR}/../../bin" "${BYTELET_LLVM_ROOT}/bin"
+    DOC "Path to lld executable"
+)
+find_program(BYTELET_LLD_LINK_EXECUTABLE
+    NAMES lld-link lld-link.exe
+    PATHS "${LLVM_DIR}/../../bin" "${BYTELET_LLVM_ROOT}/bin"
+    DOC "Path to lld-link executable (Windows)"
 )
 
-find_program(BYTELET_LLD_LINK_EXECUTABLE
-    NAMES lld-link.exe
-    PATHS "${BYTELET_LLVM_ROOT}/bin"
-    NO_DEFAULT_PATH
-)
+if (NOT BYTELET_CLANG_EXECUTABLE)
+    message(WARNING "clang not found in LLVM bin directory. Some features may not work.")
+endif()
 
 message(STATUS "LLVM version: ${LLVM_PACKAGE_VERSION}")
 message(STATUS "LLVM include directory: ${LLVM_INCLUDE_DIRS}")
@@ -144,11 +148,105 @@ message(STATUS "Clang++ executable: ${BYTELET_CLANGXX_EXECUTABLE}")
 message(STATUS "LLD executable: ${BYTELET_LLD_EXECUTABLE}")
 message(STATUS "LLD linker: ${BYTELET_LLD_LINK_EXECUTABLE}")
 
-set(BYTELET_INSTALL_DIR
-    "${CMAKE_INSTALL_PREFIX}/share/bytelite"
-    CACHE PATH
-    "Installation directory for stdlib and user modules"
-)
+find_package(ZLIB CONFIG)
+if (NOT ZLIB_FOUND)
+    if (DEFINED ENV{VCPKG_ROOT} OR DEFINED ENV{VCPKG_INSTALLATION_ROOT})
+        set(VCPKG_INSTALLED_ROOT "$ENV{VCPKG_ROOT}/installed/x64-windows-static"
+            "$ENV{VCPKG_INSTALLATION_ROOT}/installed/x64-windows-static"
+        )
+        foreach(root ${VCPKG_INSTALLED_ROOT})
+            if (EXISTS "${root}/share/zlib/zlib-config.cmake")
+                find_package(ZLIB CONFIG REQUIRED PATHS "${root}/share/zlib" NO_DEFAULT_PATH)
+                break()
+            endif()
+        endforeach()
+    endif()
+endif()
+
+if (NOT ZLIB_FOUND)
+    if (UNIX)
+        find_package(PkgConfig QUIET)
+        if (PKG_CONFIG_FOUND)
+            pkg_check_modules(ZLIB QUIET zlib)
+            if (ZLIB_FOUND)
+                add_library(ZLIB::ZLIB INTERFACE IMPORTED)
+                set_target_properties(ZLIB::ZLIB PROPERTIES
+                    INTERFACE_INCLUDE_DIRECTORIES "${ZLIB_INCLUDE_DIRS}"
+                    INTERFACE_LINK_LIBRARIES "${ZLIB_LIBRARIES}"
+                    INTERFACE_LINK_DIRECTORIES "${ZLIB_LIBRARY_DIRS}"
+                )
+            endif()
+        endif()
+    endif()
+endif()
+
+if (NOT ZLIB_FOUND)
+    message(FATAL_ERROR
+        "zlib not found.\n"
+        "  Set CMAKE_PREFIX_PATH=/path/to/zlib\n"
+        "  Or set VCPKG_ROOT=/path/to/vcpkg (with zlib:x64-windows-static installed)\n"
+        "  Linux:   apt install zlib1g-dev / dnf install zlib-devel\n"
+        "  macOS:   brew install zlib\n"
+        "  Windows: vcpkg install zlib:x64-windows-static"
+    )
+endif()
+
+if (NOT TARGET ZLIB::ZLIB)
+    add_library(ZLIB::ZLIB INTERFACE IMPORTED GLOBAL)
+    set_property(TARGET ZLIB::ZLIB PROPERTY
+        INTERFACE_LINK_LIBRARIES ZLIB::ZLIBSTATIC
+    )
+endif()
+
+find_package(zstd CONFIG)
+if (NOT zstd_FOUND)
+    if (DEFINED ENV{VCPKG_ROOT} OR DEFINED ENV{VCPKG_INSTALLATION_ROOT})
+        set(VCPKG_INSTALLED_ROOT "$ENV{VCPKG_ROOT}/installed/x64-windows-static"
+            "$ENV{VCPKG_INSTALLATION_ROOT}/installed/x64-windows-static"
+        )
+        foreach(root ${VCPKG_INSTALLED_ROOT})
+            if (EXISTS "${root}/share/zstd/zstd-config.cmake")
+                find_package(zstd CONFIG REQUIRED PATHS "${root}/share/zstd" NO_DEFAULT_PATH)
+                break()
+            endif()
+        endforeach()
+    endif()
+endif()
+
+if (NOT zstd_FOUND)
+    if (UNIX)
+        find_package(PkgConfig QUIET)
+        if (PKG_CONFIG_FOUND)
+            pkg_check_modules(ZSTD QUIET zstd)
+            if (ZSTD_FOUND)
+                add_library(zstd::libzstd_static STATIC IMPORTED)
+                set_target_properties(zstd::libzstd_static PROPERTIES
+                    IMPORTED_LOCATION "${ZSTD_LIBRARIES}"
+                    INTERFACE_INCLUDE_DIRECTORIES "${ZSTD_INCLUDE_DIRS}"
+                )
+            endif()
+        endif()
+    endif()
+endif()
+
+if (NOT zstd_FOUND)
+    message(FATAL_ERROR
+        "zstd not found.\n"
+        "  Set CMAKE_PREFIX_PATH=/path/to/zstd\n"
+        "  Or set VCPKG_ROOT=/path/to/vcpkg (with zstd:x64-windows-static installed)\n"
+        "  Linux:   apt install libzstd-dev / dnf install zstd-devel\n"
+        "  macOS:   brew install zstd\n"
+        "  Windows: vcpkg install zstd:x64-windows-static"
+    )
+endif()
+
+if (NOT TARGET zstd::libzstd_static)
+    add_library(zstd::libzstd_static STATIC IMPORTED)
+    set_target_properties(zstd::libzstd_static PROPERTIES
+        IMPORTED_LOCATION "${zstd_LIBRARIES}"
+        INTERFACE_INCLUDE_DIRECTORIES "${zstd_INCLUDE_DIRS}"
+    )
+endif()
 
 configure_file(
     src/BuildInfo.h.in
@@ -211,7 +309,6 @@ add_executable(${BYTELET_CLI_NAME}
 )
 
 target_include_directories(${BYTELET_CLI_NAME} PRIVATE
-
     "${CMAKE_CURRENT_BINARY_DIR}/generated"
     "${CMAKE_CURRENT_SOURCE_DIR}/src"
 )
@@ -220,7 +317,6 @@ target_include_directories(${BYTELET_CLI_NAME} SYSTEM PRIVATE
     ${LLVM_INCLUDE_DIRS}
 )
 
-
 target_link_libraries(${BYTELET_CLI_NAME} PRIVATE
     ${BYTELET_LLVM_LIBS}
     ZLIB::ZLIB
@@ -228,10 +324,10 @@ target_link_libraries(${BYTELET_CLI_NAME} PRIVATE
 )
 
 if (MSVC)
-target_compile_options(${BYTELET_CLI_NAME} PRIVATE
-    /W4
-    /permissive-
-)
+    target_compile_options(${BYTELET_CLI_NAME} PRIVATE
+        /W4
+        /permissive-
+    )
 else()
     target_compile_options(${BYTELET_CLI_NAME} PRIVATE
         -Wall
@@ -240,112 +336,51 @@ else()
     )
 endif()
 
-
-# ---- Tests (CTest) ----
-
 enable_testing()
 
-add_test(
-    NAME version_flag
-    COMMAND ${BYTELET_CLI_NAME} --version
-)
+add_test(NAME version_flag COMMAND ${BYTELET_CLI_NAME} --version)
+set_tests_properties(version_flag PROPERTIES PASS_REGULAR_EXPRESSION "${BYTELET_CLI_NAME} ${PROJECT_VERSION}")
 
-set_tests_properties(version_flag PROPERTIES
-    PASS_REGULAR_EXPRESSION
-    "${BYTELET_CLI_NAME} ${PROJECT_VERSION}"
-)
+add_test(NAME help_flag COMMAND ${BYTELET_CLI_NAME} --help)
+set_tests_properties(help_flag PROPERTIES PASS_REGULAR_EXPRESSION "Usage:")
 
+add_test(NAME unknown_option_fails COMMAND ${BYTELET_CLI_NAME} --bogus)
+set_tests_properties(unknown_option_fails PROPERTIES WILL_FAIL TRUE)
 
-add_test(
-    NAME help_flag
-    COMMAND ${BYTELET_CLI_NAME} --help
-)
+add_test(NAME no_args_fails COMMAND ${BYTELET_CLI_NAME})
+set_tests_properties(no_args_fails PROPERTIES WILL_FAIL TRUE)
 
-set_tests_properties(help_flag PROPERTIES
-    PASS_REGULAR_EXPRESSION "Usage:"
-)
+add_test(NAME selftest COMMAND ${BYTELET_CLI_NAME} --selftest)
+set_tests_properties(selftest PROPERTIES PASS_REGULAR_EXPRESSION "ALL PASSED")
 
-
-add_test(
-    NAME unknown_option_fails
-    COMMAND ${BYTELET_CLI_NAME} --bogus
-)
-
-set_tests_properties(unknown_option_fails PROPERTIES
-    WILL_FAIL TRUE
-)
-
-
-add_test(
-    NAME no_args_fails
-    COMMAND ${BYTELET_CLI_NAME}
-)
-
-set_tests_properties(no_args_fails PROPERTIES
-    WILL_FAIL TRUE
-)
-
-
-add_test(
-    NAME selftest
-    COMMAND ${BYTELET_CLI_NAME} --selftest
-)
-
-set_tests_properties(selftest PROPERTIES
-    PASS_REGULAR_EXPRESSION "ALL PASSED"
-)
-
-
-# ---- Shadow warning tests ----
-# A user function with the same signature as an imported one warns; other cases stay silent.
-
-add_test(
-    NAME shadow_math_warns
+add_test(NAME shadow_math_warns
     COMMAND ${BYTELET_CLI_NAME} build ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/shadow/shadow_math.byt --emit-ir
 )
-
 set_tests_properties(shadow_math_warns PROPERTIES
     PASS_REGULAR_EXPRESSION "User-defined function sin\\(Float\\) shadows a native function from math"
 )
 
-
-add_test(
-    NAME shadow_prelude_warns
+add_test(NAME shadow_prelude_warns
     COMMAND ${BYTELET_CLI_NAME} build ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/shadow/shadow_prelude.byt --emit-ir
 )
-
 set_tests_properties(shadow_prelude_warns PROPERTIES
     PASS_REGULAR_EXPRESSION "User-defined function print\\(Int\\) shadows a native function from prelude"
 )
 
-
-add_test(
-    NAME shadow_overload_silent
+add_test(NAME shadow_overload_silent
     COMMAND ${BYTELET_CLI_NAME} build ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/shadow/shadow_overload.byt --emit-ir
 )
+set_tests_properties(shadow_overload_silent PROPERTIES FAIL_REGULAR_EXPRESSION "shadows")
 
-set_tests_properties(shadow_overload_silent PROPERTIES
-    FAIL_REGULAR_EXPRESSION "shadows"
-)
-
-
-add_test(
-    NAME shadow_no_import_silent
+add_test(NAME shadow_no_import_silent
     COMMAND ${BYTELET_CLI_NAME} build ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/shadow/shadow_no_import.byt --emit-ir
 )
+set_tests_properties(shadow_no_import_silent PROPERTIES FAIL_REGULAR_EXPRESSION "shadows")
 
-set_tests_properties(shadow_no_import_silent PROPERTIES
-    FAIL_REGULAR_EXPRESSION "shadows"
-)
-
-
-# ---- Build-and-run tests ----
-# Each test builds a .byt file to an exe, runs it, and checks the exit code and stdout.
-
+# Build-and-run tests
 function(bytelite_build_run_test name source expected_exit expected_output)
     set(test_obj_dir "${CMAKE_CURRENT_BINARY_DIR}/br_${name}")
-    add_test(
-        NAME ${name}
+    add_test(NAME ${name}
         COMMAND ${CMAKE_COMMAND}
             -DCLI=$<TARGET_FILE:${BYTELET_CLI_NAME}>
             -DSOURCE=${CMAKE_CURRENT_SOURCE_DIR}/${source}
@@ -357,49 +392,21 @@ function(bytelite_build_run_test name source expected_exit expected_output)
 endfunction()
 
 bytelite_build_run_test(br_arrays_dynamic
-    "src/tests/build_run/arrays_dynamic.byt"
-    0
-    "3
-4
-40
-5
-5
-20
-4
-40
-2
-4
-3
-0
-99
-")
+    "src/tests/build_run/arrays_dynamic.byt" 0
+    "3\n4\n40\n5\n5\n20\n4\n40\n2\n4\n3\n0\n99\n"
+)
 
 bytelite_build_run_test(br_classes_basic
-    "src/tests/build_run/classes_basic.byt"
-    0
-    "Amash
-100
-105
-108
-118
-118
-18
-3
-")
+    "src/tests/build_run/classes_basic.byt" 0
+    "Amash\n100\n105\n108\n118\n118\n18\n3\n"
+)
 
 bytelite_build_run_test(br_structs_basic
-    "src/tests/build_run/structs_basic.byt"
-    0
-    "(1, 2)
-(4, 6)
-99
-")
+    "src/tests/build_run/structs_basic.byt" 0
+    "(1, 2)\n(4, 6)\n99\n"
+)
 
 bytelite_build_run_test(br_strings_basic
-    "src/tests/build_run/strings_basic.byt"
-    0
-    "hello world
-n = 42
-pi = 3.14
-flag = true
-")
+    "src/tests/build_run/strings_basic.byt" 0
+    "hello world\nn = 42\npi = 3.14\nflag = true\n"
+)

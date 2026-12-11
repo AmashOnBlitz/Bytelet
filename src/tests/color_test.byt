@@ -1,5 +1,5 @@
 import std
-import math as m
+import math
 let x = 10
 var y = 3.14
 var name = "Bytelite"
@@ -24,7 +24,7 @@ while flag {
 }
 print("Hello " + name)
 print("Value: ${x}")
-print("Math: ${m.sqrt(16)}")
+print("Math: ${math.sqrt(16)}")
 
 x += 5
 y -= 2

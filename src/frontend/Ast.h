@@ -131,6 +131,19 @@ public:
 	}
 };
 
+class TernaryExpr : public Expression {
+public:
+	ExpressionPointer condition;
+	ExpressionPointer then_expr;
+	ExpressionPointer else_expr;
+	TernaryExpr(ExpressionPointer c, ExpressionPointer t, ExpressionPointer e, int l, int c_)
+		: Expression(l, c_), condition(std::move(c)), then_expr(std::move(t)), else_expr(std::move(e)) {
+	}
+	OVERRIDE__TO_STRING__FUNCTION{
+		return "(? " + condition->ToString() + " " + then_expr->ToString() + " " + else_expr->ToString() + ")";
+	}
+};
+
 //
 //class CallExpr : public Expression {
 //public:

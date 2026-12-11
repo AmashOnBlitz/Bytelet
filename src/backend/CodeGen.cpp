@@ -812,6 +812,9 @@ llvm::Value* CodeGen::Expr(const Expression& expr)
 	if (auto* interp = dynamic_cast<const InterpolatedExpr*>(&expr))
 		return EmitInterpolated(*interp);
 
+	if (auto* tern = dynamic_cast<const TernaryExpr*>(&expr))
+		return EmitTernary(*tern);
+
 	if (auto* array = dynamic_cast<const ArrayExpr*>(&expr))
 		return EmitArray(*array);
 
@@ -1099,6 +1102,40 @@ llvm::Value* CodeGen::EmitInterpolated(const InterpolatedExpr& interp)
 	}
 
 	return result ? result : StringConstant("");
+}
+
+llvm::Value* CodeGen::EmitTernary(const TernaryExpr& ternary)
+{
+	StoreLine(ternary.line);
+	SetLoc(ternary.line, ternary.column);
+
+	llvm::Value* cond_val = Expr(*ternary.condition);
+	cond_val = mBuilder.CreateICmpNE(cond_val, llvm::ConstantInt::getFalse(mBuilder.getInt1Ty()));
+
+	llvm::BasicBlock* then_block = Block("ternary.then");
+	llvm::BasicBlock* else_block = Block("ternary.else");
+	llvm::BasicBlock* merge_block = Block("ternary.merge");
+
+	mBuilder.CreateCondBr(cond_val, then_block, else_block);
+
+	mBuilder.SetInsertPoint(then_block);
+	llvm::Value* then_val = Expr(*ternary.then_expr);
+	llvm::BasicBlock* then_end = mBuilder.GetInsertBlock();
+	if (!Terminated())
+		mBuilder.CreateBr(merge_block);
+
+	mBuilder.SetInsertPoint(else_block);
+	llvm::Value* else_val = Expr(*ternary.else_expr);
+	llvm::BasicBlock* else_end = mBuilder.GetInsertBlock();
+	if (!Terminated())
+		mBuilder.CreateBr(merge_block);
+
+	mBuilder.SetInsertPoint(merge_block);
+	llvm::PHINode* phi = mBuilder.CreatePHI(then_val->getType(), 2);
+	phi->addIncoming(then_val, then_end);
+	phi->addIncoming(else_val, else_end);
+
+	return phi;
 }
 
 llvm::Value* CodeGen::EmitText(const Expression& expr, const FunctionSymbol* converter)

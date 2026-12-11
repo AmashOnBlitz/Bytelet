@@ -5,6 +5,7 @@ namespace {
 	struct ParseFailure {};
 	const int MAX_DEPTH = 100;
 	const std::vector<std::vector<TokenType>> LEVELS = {
+	{ TokenType::QuestionMark },  // ternary (lowest precedence)
 	{ TokenType::KwOr },
 	{ TokenType::KwAnd },
 	{ TokenType::EqualEqual, 
@@ -104,11 +105,21 @@ ExpressionPointer Parser::ParseBinary(std::size_t level) {
 	if (level == LEVELS.size()) return Cast();
 
 	ExpressionPointer left = ParseBinary(level + 1);
-	while (MatchAny(LEVELS[level])) {
-		const Token& op = Previous();
-		ExpressionPointer right = ParseBinary(level + 1);
-		left = std::make_unique<BinaryExpr>(
-			std::string(op.lexeme), std::move(left), std::move(right), op.line, op.column);
+	if (level == 0) {
+		if (MatchAny({ TokenType::QuestionMark })) {
+			const Token qmark = Previous();
+			ExpressionPointer then_expr = ParseBinary(level + 1);
+			Expect(TokenType::Colon, "expected ':' after '?' in ternary expression");
+			ExpressionPointer else_expr = ParseBinary(0);
+			left = std::make_unique<TernaryExpr>(std::move(left), std::move(then_expr), std::move(else_expr), qmark.line, qmark.column);
+		}
+	} else {
+		while (MatchAny(LEVELS[level])) {
+			const Token& op = Previous();
+			ExpressionPointer right = ParseBinary(level + 1);
+			left = std::make_unique<BinaryExpr>(
+				std::string(op.lexeme), std::move(left), std::move(right), op.line, op.column);
+		}
 	}
 	return left;
 }

@@ -113,6 +113,7 @@ private:
 	const Type* CheckMember(MemberExpr& member);
 	const Type* CheckCast(CastExpr& cast);
 	const Type* CheckInterpolated(InterpolatedExpr& interp);
+	const Type* CheckTernary(TernaryExpr& ternary);
 
 	const Type* BinaryResult(
 		const std::string& op,

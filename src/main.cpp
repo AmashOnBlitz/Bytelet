@@ -65,17 +65,29 @@ namespace {
 
 	void printHelp() {
 		std::cout
-			<< LANGUAGENAME << ' ' << VERSION << " - a small scripting language\n\n"
+			<< "\n"
+			<< "  " << LANGUAGENAME << ' ' << VERSION << "\n"
+			<< "  ────────────────────────────────────────────\n"
+			<< "  A statically typed, compiled systems language\n"
+			<< "  ────────────────────────────────────────────\n\n"
 			<< "Usage:\n"
 			<< "  " << CLINAME << " build <script" << FILEEXTENSION << "> [-o <exe>] [-O0..-O3] [-g] [--emit-ir]   Compile to native exe\n"
 			<< "  " << CLINAME << " --version                     Print version\n"
 			<< "  " << CLINAME << " --help                        Print this help\n\n"
+			<< "Build options:\n"
+			<< "  -O0              No optimization (default for --emit-ir)\n"
+			<< "  -O1              Basic optimization\n"
+			<< "  -O2              Full optimization (default)\n"
+			<< "  -O3              Aggressive optimization\n"
+			<< "  -g               Debug info\n"
+			<< "  --emit-ir        Emit LLVM IR instead of executable\n"
+			<< "  -o <exe>         Output executable path\n\n"
 			<< "Run mode (bytelite <script>) is not implemented.\n"
 			<< "Use 'bytelite build <script>' to compile.\n\n"
 			<< "Imports:\n"
-			<< "  import \"math\";                 built-in native library\n"
-			<< "  import \"utils\";                loads utils.byt from the script's directory\n"
-			<< "  import \"sub/helpers\";          loads sub/helpers.byt relative to the script\n";
+			<< "  import \"math\";                 Built-in native library (no extension)\n"
+			<< "  import \"utils.byt\";            User file .byt from script's directory\n"
+			<< "  import \"sub/helpers.byt\";      [internal] stdlib-relative path, not for user code\n";
 	}
 
 	bool ReadFile(const std::string& path, std::string& out) {

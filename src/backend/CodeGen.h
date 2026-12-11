@@ -85,6 +85,7 @@ private:
 	llvm::Value* EmitCall(const CallExpr& call);
 	llvm::Value* EmitCast(const CastExpr& cast);
 	llvm::Value* EmitInterpolated(const InterpolatedExpr& interp);
+	llvm::Value* EmitTernary(const TernaryExpr& ternary);
 	llvm::Value* EmitText(const Expression& expr, const FunctionSymbol* converter);
 	llvm::Value* EmitStringOp(const std::string& op, llvm::Value* left, llvm::Value* right);
 	llvm::Value* EmitArray(const ArrayExpr& array);

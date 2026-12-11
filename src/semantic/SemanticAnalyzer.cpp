@@ -1031,6 +1031,8 @@ const Type* SemanticAnalyzer::CheckExpr(ExpressionPointer& slot, const Type* exp
 		result = CheckCast(*cast);
 	else if (auto* interp = dynamic_cast<InterpolatedExpr*>(&e))
 		result = CheckInterpolated(*interp);
+	else if (auto* tern = dynamic_cast<TernaryExpr*>(&e))
+		result = CheckTernary(*tern);
 
 	e.type = result;
 	return result;
@@ -1831,6 +1833,40 @@ const Type* SemanticAnalyzer::CheckInterpolated(InterpolatedExpr& interp)
 			  "a value of type " + type->name + " can't go inside a string directly");
 	}
 	return mTypes.String();
+}
+
+const Type* SemanticAnalyzer::CheckTernary(TernaryExpr& ternary)
+{
+	const Type* cond_type = CheckExpr(ternary.condition);
+	if (IsError(cond_type)) return mTypes.Error();
+
+	if (cond_type != mTypes.Bool()) {
+		Error(ternary.condition->line, ternary.condition->column,
+			  "ternary condition must be Bool, but this is " + cond_type->name);
+		return mTypes.Error();
+	}
+
+	const Type* then_type = CheckExpr(ternary.then_expr);
+	if (IsError(then_type)) return mTypes.Error();
+
+	const Type* else_type = CheckExpr(ternary.else_expr);
+	if (IsError(else_type)) return mTypes.Error();
+
+	if (then_type == else_type) return then_type;
+
+	// Try to find common type via coercion
+	if (then_type == mTypes.Int() && else_type == mTypes.Float()) {
+		Widen(ternary.then_expr);
+		return mTypes.Float();
+	}
+	if (then_type == mTypes.Float() && else_type == mTypes.Int()) {
+		Widen(ternary.else_expr);
+		return mTypes.Float();
+	}
+
+	Error(ternary.then_expr->line, ternary.then_expr->column,
+		  "ternary branches have incompatible types: " + then_type->name + " and " + else_type->name);
+	return mTypes.Error();
 }
 
 bool SemanticAnalyzer::Coerce(ExpressionPointer& slot, const Type* wanted)
