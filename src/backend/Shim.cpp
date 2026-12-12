@@ -103,10 +103,28 @@ bool GenerateShim(
 	}
 
 	std::ostringstream text;
-	text << "#include \"backend/runtime/Runtime.h\"\n#include \"runtime/NativeRegistry.h\"\n";
+	// Runtime functions (bl_panic, bl_alloc, bl_str_concat, etc.) are now linked directly into the compiler binary.
+	// The shim only needs to declare the extern C functions it uses.
+	text << "extern \"C\" {\n";
+	text << "    void bl_panic(const char* message, int line);\n";
+	text << "    void bl_native_panic(const char* message);\n";
+	text << "    void* bl_alloc(long long bytes);\n";
+	text << "    struct BlString { long long length; char data[1]; };\n";
+	text << "    BlString* bl_str_concat(const BlString* a, const BlString* b);\n";
+	text << "    struct BlArray { long long length; long long capacity; void* data; };\n";
+	text << "    BlArray* bl_array_new(long long length, long long elementSize);\n";
+	text << "    void bl_array_push(BlArray* array, const void* element, long long elementSize);\n";
+	text << "    void bl_array_pop(BlArray* array, void* out, long long elementSize);\n";
+	text << "    void bl_array_insert(BlArray* array, long long index, const void* element, long long elementSize);\n";
+	text << "    void bl_array_remove(BlArray* array, long long index, long long elementSize);\n";
+	text << "    void bl_array_resize(BlArray* array, long long newLength, long long elementSize);\n";
+	text << "    BlArray* bl_array_concat(const BlArray* a, const BlArray* b, long long elementSize);\n";
+	text << "    bool bl_str_eq(const BlString* a, const BlString* b);\n";
+	text << "    BlString* MakeString(const std::string& text);\n";
+	
 	for (const std::string& header : headers)
 		text << "#include " << header << "\n";
-	text << "\nextern \"C\" {\n\n" << body.str() << "}\n";
+	text << "\n" << body.str() << "}\n";
 	source = text.str();
 	return true;
 }

@@ -248,6 +248,20 @@ if (NOT TARGET zstd::libzstd_static)
     )
 endif()
 
+# Build runtime as static library (self-contained, no runtime source needed)
+add_library(bytelite_runtime STATIC
+    src/backend/runtime/Runtime.cpp
+)
+
+target_include_directories(bytelite_runtime PUBLIC
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/backend/runtime
+)
+
+target_compile_options(bytelite_runtime PRIVATE
+    -std=c++20
+    -O2
+)
+
 configure_file(
     src/BuildInfo.h.in
     generated/BuildInfo.h
@@ -321,6 +335,7 @@ target_link_libraries(${BYTELET_CLI_NAME} PRIVATE
     ${BYTELET_LLVM_LIBS}
     ZLIB::ZLIB
     zstd::libzstd_static
+    bytelite_runtime
 )
 
 if (MSVC)
@@ -410,3 +425,67 @@ bytelite_build_run_test(br_strings_basic
     "src/tests/build_run/strings_basic.byt" 0
     "hello world\nn = 42\npi = 3.14\nflag = true\n"
 )
+
+# ===================================================================
+# Installation Rules
+# ===================================================================
+
+# Install the main executable
+install(TARGETS ${BYTELET_CLI_NAME}
+    RUNTIME DESTINATION bin
+    )
+
+# Install standard library files
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/src/stdlib/
+    DESTINATION share/bytelite/stdlib
+    FILES_MATCHING PATTERN "*.byt"
+    PATTERN ".git" EXCLUDE
+    )
+
+# Install standard library source files (for reference)
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/src/stdlib/
+    DESTINATION share/bytelite/stdlib
+    FILES_MATCHING PATTERN "*.h" PATTERN "*.cpp" PATTERN "*.hpp"
+    PATTERN ".git" EXCLUDE
+    )
+
+# Install test files as examples
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/src/tests/
+    DESTINATION share/bytelite/examples
+    FILES_MATCHING PATTERN "*.byt"
+    PATTERN ".git" EXCLUDE
+    PATTERN "build_run" EXCLUDE
+    PATTERN "shadow" EXCLUDE
+    PATTERN "braceTraceErr" EXCLUDE
+    )
+
+# Install documentation
+install(DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}/docs/
+    DESTINATION share/bytelite/docs
+    FILES_MATCHING PATTERN "*.md"
+    PATTERN ".git" EXCLUDE
+    )
+
+# Install license file
+install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/LICENSE
+    DESTINATION licenses
+    )
+
+# Install VS Code extension (if built)
+if (EXISTS "${CMAKE_CURRENT_BINARY_DIR}/vscode-extension/bytelite-${PROJECT_VERSION}.vsix")
+    install(FILES ${CMAKE_CURRENT_BINARY_DIR}/vscode-extension/bytelite-${PROJECT_VERSION}.vsix
+        DESTINATION share/bytelite/vscode
+        )
+endif()
+
+# Install CPack configuration for packaging
+include(InstallRequiredSystemLibraries)
+set(CPACK_PACKAGE_NAME "${BYTELET_LANG_NAME}")
+set(CPACK_PACKAGE_VERSION "${PROJECT_VERSION}")
+set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "A statically typed, compiled systems language")
+set(CPACK_PACKAGE_VENDOR "Bytelite Project")
+set(CPACK_PACKAGE_CONTACT "https://github.com/bytelite/bytelite")
+set(CPACK_PACKAGE_INSTALL_DIRECTORY "${BYTELET_LANG_NAME}")
+set(CPACK_GENERATOR "ZIP;TGZ")
+set(CPACK_PACKAGE_FILE_NAME "${CPACK_PACKAGE_NAME}-${CPACK_PACKAGE_VERSION}-${CMAKE_SYSTEM_NAME}-${CMAKE_SYSTEM_PROCESSOR}")
+include(CPack)

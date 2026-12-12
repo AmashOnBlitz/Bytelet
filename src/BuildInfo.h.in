@@ -8,5 +8,4 @@ inline constexpr std::string_view FILEEXTENSION = "@BYTELET_FILE_EXT@";
 inline constexpr std::string_view CLINAME       = "@BYTELET_CLI_NAME@";
 inline constexpr std::string_view VERSION       = "@PROJECT_VERSION@";
 inline constexpr std::string_view CLANGXX       = "@BYTELET_CLANGXX_EXECUTABLE@";
-inline constexpr std::string_view SOURCEDIR     = "@CMAKE_CURRENT_SOURCE_DIR@/src";
 }  // namespace bytelite::build

@@ -63,31 +63,39 @@ namespace {
 		std::cout << CLINAME << ' ' << VERSION << "\n";
 	}
 
+
 	void printHelp() {
 		std::cout
-			<< "\n"
-			<< "  " << LANGUAGENAME << ' ' << VERSION << "\n"
-			<< "  ────────────────────────────────────────────\n"
-			<< "  A statically typed, compiled systems language\n"
-			<< "  ────────────────────────────────────────────\n\n"
-			<< "Usage:\n"
-			<< "  " << CLINAME << " build <script" << FILEEXTENSION << "> [-o <exe>] [-O0..-O3] [-g] [--emit-ir]   Compile to native exe\n"
-			<< "  " << CLINAME << " --version                     Print version\n"
-			<< "  " << CLINAME << " --help                        Print this help\n\n"
-			<< "Build options:\n"
-			<< "  -O0              No optimization (default for --emit-ir)\n"
-			<< "  -O1              Basic optimization\n"
-			<< "  -O2              Full optimization (default)\n"
-			<< "  -O3              Aggressive optimization\n"
-			<< "  -g               Debug info\n"
-			<< "  --emit-ir        Emit LLVM IR instead of executable\n"
-			<< "  -o <exe>         Output executable path\n\n"
-			<< "Run mode (bytelite <script>) is not implemented.\n"
-			<< "Use 'bytelite build <script>' to compile.\n\n"
-			<< "Imports:\n"
-			<< "  import \"math\";                 Built-in native library (no extension)\n"
-			<< "  import \"utils.byt\";            User file .byt from script's directory\n"
-			<< "  import \"sub/helpers.byt\";      [internal] stdlib-relative path, not for user code\n";
+			<< '\n'
+			<< LANGUAGENAME << ' ' << VERSION << '\n'
+			<< "A statically typed, compiled systems language.\n"
+			<< '\n'
+			<< "USAGE\n"
+			<< "  " << CLINAME << " <command> [options]\n"
+			<< '\n'
+			<< "COMMANDS\n"
+			<< "  build <file" << FILEEXTENSION << ">  Compile to native executable\n"
+			<< "  --version                 Print version information\n"
+			<< "  --help                    Display this help message\n"
+			<< '\n'
+			<< "BUILD OPTIONS\n"
+			<< "  -o <path>                 Specify output executable path\n"
+			<< "  -O0                       Disable optimizations\n"
+			<< "  -O1                       Basic optimizations\n"
+			<< "  -O2                       Full optimizations (default)\n"
+			<< "  -O3                       Aggressive optimizations\n"
+			<< "  -g                        Generate debug information\n"
+			<< "  --emit-ir                 Emit LLVM IR instead of executable\n"
+			<< '\n'
+			<< "IMPORTS\n"
+			<< "  import \"math\";             Built-in native library\n"
+			<< "  import \"utils.byt\";        User module, relative to script\n"
+			<< '\n'
+			<< "NOTE\n"
+			<< "  Run mode is not yet implemented.\n"
+			<< "  Use '" << CLINAME << " build <file" << FILEEXTENSION
+			<< ">' to compile.\n"
+			<< '\n';
 	}
 
 	bool ReadFile(const std::string& path, std::string& out) {
