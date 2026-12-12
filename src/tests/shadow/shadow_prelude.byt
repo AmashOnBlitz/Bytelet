@@ -1,0 +1,11 @@
+import "prelude";
+
+// User-defined print(Int) shadows prelude.print(Int) -> expect a warning.
+fn print(x: Int) -> Void
+{
+}
+
+fn main() -> Int
+{
+	return 0;
+}

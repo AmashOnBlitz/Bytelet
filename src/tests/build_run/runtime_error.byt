@@ -1,0 +1,9 @@
+// Triggers a runtime panic by popping an empty array.
+// Runtime.cpp's bl_array_pop calls bl_panic, which prints
+// "runtime error: pop on an empty array (line N)" to stderr and exits 70.
+fn main() -> Int
+{
+	var empty: Int[] = [];
+	var x = empty.pop();
+	return 0;
+}

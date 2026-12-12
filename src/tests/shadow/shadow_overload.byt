@@ -1,0 +1,12 @@
+import "math";
+
+// Different signature from math.sin(Float): no shadow warning expected.
+fn sin(x: Int) -> Int
+{
+	return x;
+}
+
+fn main() -> Int
+{
+	return 0;
+}

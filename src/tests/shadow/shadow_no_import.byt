@@ -1,0 +1,10 @@
+// No `import "math";` so any name match is coincidental, not a shadow.
+fn sin(x: Float) -> Float
+{
+	return x;
+}
+
+fn main() -> Int
+{
+	return 0;
+}

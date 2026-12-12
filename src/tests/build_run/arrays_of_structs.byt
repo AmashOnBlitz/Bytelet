@@ -1,0 +1,23 @@
+struct Point
+{
+	var x: Int;
+	var y: Int;
+}
+
+fn main() -> Int
+{
+	var pts = [Point(1, 2), Point(3, 4), Point(5, 6)];
+	print(pts[0].x);
+	print(pts[1].x);
+	print(pts[2].x);
+
+	pts.push(Point(10, 20));
+	print(pts[3].x);
+
+	var total = 0;
+	for (var i = 0; i < pts.length(); i++) {
+		total += pts[i].y;
+	}
+	print(total);
+	return 0;
+}

@@ -3,6 +3,8 @@
 #   cmake -DCLI=<bytelite exe> -DSOURCE=<.byt file> -DEXPECTED_EXIT=<code>
 #         -DEXPECTED_OUTPUT=<string> -DOBJECT_DIR=<tmp dir> -P RunByteliteTest.cmake
 
+file(MAKE_DIRECTORY ${OBJECT_DIR})
+
 execute_process(
     COMMAND ${CLI} build ${SOURCE} -o ${OBJECT_DIR}/test_exe
     RESULT_VARIABLE build_rc

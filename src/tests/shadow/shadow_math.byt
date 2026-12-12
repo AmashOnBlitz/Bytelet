@@ -1,0 +1,12 @@
+import "math";
+
+// User-defined sin(Float) shadows math.sin(Float) -> expect a warning.
+fn sin(x: Float) -> Float
+{
+	return x;
+}
+
+fn main() -> Int
+{
+	return 0;
+}
